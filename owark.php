@@ -432,13 +432,13 @@ if (!class_exists("Owark")) {
 				$q = "
 				SELECT owark.id
 				FROM {$wpdb->prefix}blc_instances AS instances,
-					{$wpdb->prefix}blc_links AS links,
-					{$wpdb->prefix}owark AS owark
+				{$wpdb->prefix}blc_links AS links,
+				{$wpdb->prefix}owark AS owark
 				WHERE
-					instances.link_id = links.link_id
-					AND owark.url = %s
-					AND owark.url = instances.raw_url
-					AND links.broken = 1
+				instances.link_id = links.link_id
+				AND owark.url = %s
+				AND owark.url = instances.raw_url
+				AND links.broken = 1
 				";
 				print_r_log($q);
 				$q = $wpdb->prepare($q, $url);
@@ -473,14 +473,14 @@ if (!class_exists("Owark")) {
 					$q = "
 					SELECT instances.raw_url, owark.id
 					FROM {$wpdb->prefix}blc_instances AS instances,
-						{$wpdb->prefix}blc_links AS links,
-						{$wpdb->prefix}owark AS owark
+					{$wpdb->prefix}blc_links AS links,
+					{$wpdb->prefix}owark AS owark
 					WHERE
-						instances.link_id = links.link_id
-						AND owark.url = instances.raw_url
-						AND instances.container_id = %s
-						AND instances.container_type = %s
-						AND links.broken = 1
+					instances.link_id = links.link_id
+					AND owark.url = instances.raw_url
+					AND instances.container_id = %s
+					AND instances.container_type = %s
+					AND links.broken = 1
 					";
 					print_r_log($q);
 					$q = $wpdb->prepare($q, $this->post_id, $this->post_type);
@@ -649,12 +649,12 @@ if (!class_exists("Owark")) {
 
 					$query = "
 					SELECT DISTINCT instances.raw_url as url
-						from {$wpdb->prefix}blc_links as links,
-							{$wpdb->prefix}blc_instances AS instances
-						WHERE url NOT IN (SELECT url FROM {$wpdb->prefix}owark)
-							AND broken=0
-							AND last_check is not null
-							AND instances.link_id = links.link_id";
+					from {$wpdb->prefix}blc_links as links,
+					{$wpdb->prefix}blc_instances AS instances
+					WHERE url NOT IN (SELECT url FROM {$wpdb->prefix}owark)
+					AND broken=0
+					AND last_check is not null
+					AND instances.link_id = links.link_id";
 					print_r_log("query: $query");
 
 					$url = $wpdb->get_row($query);
