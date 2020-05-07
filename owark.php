@@ -24,6 +24,7 @@
   Author: Eric van der Vlist
   Author URI: http://eric.van-der-vlist.com
   License: GLP2
+  Gitea Plugin URI: https://gitea.dyomedea.com/Dyomedea/owark
  */
 
 /*
