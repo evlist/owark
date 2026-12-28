@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 ## Current state
 
-The **capture command** exists (slice 001, [`../singlefile_container/`](../singlefile_container/README.md)); it has not been tried on a server, and its network is not isolated. The rest is not coded. The design is in [`design/`](design/README.md), the planned work in [`slices/`](slices/README.md).
+The **capture command** exists (slice 001, [`../singlefile_container/`](../singlefile_container/README.md)); it has been tried on a server, and its network is not isolated. The rest is not coded. The design is in [`design/`](design/README.md), the planned work in [`slices/`](slices/README.md).
 
 ## Parts
 

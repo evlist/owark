@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 001: the `capture` command
 
-State: **coded on 2026-12-28; 18 automated tests pass** in the restricted container, without network. Depends on: nothing. Not tried on Eric's server. See [`singlefile_container/`](../../singlefile_container/README.md). Everything here is *proposed* unless marked otherwise.
+State: **coded on 2026-12-28; 18 automated tests pass** in the restricted container, without network. Depends on: nothing. **Tried on Eric's server on 2026-12-28** (below). See [`singlefile_container/`](../../singlefile_container/README.md). Everything here is *proposed* unless marked otherwise.
 
 ## Goal
 
@@ -45,6 +45,16 @@ Tried from the development session, through its proxy (a throwaway build), not o
 - A response header sent twice made the capture wait until its time limit (fixed, with a test).
 - `www.wikipedia.org` and a page of MDN: complete copies; the MDN one took 65 seconds there.
 - An article of `en.wikipedia.org` answered 429: reported as `HTTP 429`, no copy.
+
+## On Eric's server
+
+2026-12-28, the repository as pushed:
+
+- The image builds and the 18 tests pass: the sandbox of Chromium works there.
+- `https://fr.wikipedia.org/wiki/Nantes`, with `--screenshot`: status 200, no error, hashes as announced. The copy opens without network and JavaScript, with correct accents and every visible image. `page.html` 7 MB, `page.png` 23 MB (75,890 pixels high).
+- 58 of its 254 images have no source in the copy, all in hidden blocks (alternative maps and the like): probably never loaded, as Chromium does not load a lazy image while it is hidden.
+
+*To consider later:* a lighter screenshot (smaller, JPEG or WebP).
 
 ## Tests
 

@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Isolation
 
-Everything here is *proposed*; only the restrictions of the container are coded, and **none is tried on a server**. The deployment on a given server (network, firewall, resolver, proxy) is decided outside this public repository.
+Everything here is *proposed*; only the restrictions of the container are coded and tried on a server; **the isolation of the network is not**. The deployment on a given server (network, firewall, resolver, proxy) is decided outside this public repository.
 
 ## The capture container
 
