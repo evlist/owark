@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 ## Current state
 
-**Nothing is coded.** The design is in [`design/`](design/README.md), the planned work in [`slices/`](slices/README.md). The only trials so far used the published image of SingleFile CLI ([`design/capture.md`](design/capture.md), [`design/old-archives.md`](design/old-archives.md)).
+The **capture command** exists (slice 001, [`../singlefile_container/`](../singlefile_container/README.md)); it has not been tried on a server, and its network is not isolated. The rest is not coded. The design is in [`design/`](design/README.md), the planned work in [`slices/`](slices/README.md).
 
 ## Parts
 
@@ -25,4 +25,4 @@ The container is called by WordPress and never calls it.
 
 ## Validation
 
-`reuse lint`. There are no tests yet.
+`reuse lint`, and `docker compose build && docker compose run --rm -T test` in `singlefile_container/`.

@@ -5,14 +5,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 001: the `capture` command
 
-State: **written, to be validated; nothing coded.** Depends on: nothing. Everything here is *proposed* unless marked otherwise.
+State: **coded on 2026-12-28; 18 automated tests pass** in the restricted container, without network. Depends on: nothing. Not tried on Eric's server. See [`singlefile_container/`](../../singlefile_container/README.md). Everything here is *proposed* unless marked otherwise.
 
 ## Goal
 
 One image, one command: from a URL to a self-contained copy of the rendered page, run by hand.
 
 ```bash
-docker compose run --rm owark capture 'https://example.org/page' > result.tar
+docker compose run --rm -T owark capture 'https://example.org/page' > result.tar
 ```
 
 ## Content
@@ -29,14 +29,22 @@ docker compose run --rm owark capture 'https://example.org/page' > result.tar
 - Limits on duration and size of a capture.
 - Window size is a setting (default 1280 x 900).
 
-## To settle first
+## Settled by a trial (2026-12-28)
 
-A short trial, before the rest of the code: how to get the copy and the screenshot from one visit, with the sandbox.
+**Our own Node driver** of Chromium injects SingleFile's scripts, rather than SingleFile CLI attached to our browser: the status is known before anything is kept, the screenshot is taken in the same visit, and what the page cannot fetch is read by the network stack of Chromium.
 
-1. Our own Node driver of Chromium, injecting SingleFile's scripts. Full control (needed by slice 002 to read headers before keeping anything), but it may mean rewriting how SingleFile CLI fetches resources.
-2. SingleFile CLI attached to our Chromium (`--browser-remote-debugging-URL`), and the screenshot taken beside it. Less code; to check that the screenshot can be taken in the same tab.
+- The sandbox needs, under Docker, the default `seccomp` profile plus `chroot`, `clone`, `clone3`, `setns`, `unshare`, with no capability, `no-new-privileges` and a read-only file system. Whether all five are needed was not checked.
+- An image that a script loads only on scroll was missed, also by SingleFile CLI 2.0.83: the page is scrolled through before the capture (at most 100 windows).
+- The trial used SingleFile CLI 2.0.83, the newest that runs on Node 22. The command uses **2.39.0** on Node 24.
+- Importing SingleFile's code puts the image under the obligations of the AGPL.
 
-Also to check: the `seccomp` profile Docker needs for the sandbox; the licence notice if our code imports SingleFile (AGPL).
+## Found on real pages
+
+Tried from the development session, through its proxy (a throwaway build), not on Eric's server:
+
+- A response header sent twice made the capture wait until its time limit (fixed, with a test).
+- `www.wikipedia.org` and a page of MDN: complete copies; the MDN one took 65 seconds there.
+- An article of `en.wikipedia.org` answered 429: reported as `HTTP 429`, no copy.
 
 ## Tests
 

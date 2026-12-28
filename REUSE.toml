@@ -6,3 +6,16 @@ path = ["logos/**"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2011-2020 Eric van der Vlist <vdv@dyomedea.com>"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = ["singlefile_container/package.json", "singlefile_container/package-lock.json"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Eric van der Vlist <vdv@dyomedea.com>"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Docker's default seccomp profile (github.com/moby/profiles, taken on 2026-12-28), with one rule added first.
+[[annotations]]
+path = ["singlefile_container/seccomp.json"]
+precedence = "override"
+SPDX-FileCopyrightText = ["The Moby project authors", "2026 Eric van der Vlist <vdv@dyomedea.com>"]
+SPDX-License-Identifier = "Apache-2.0"

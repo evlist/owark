@@ -1,0 +1,12 @@
+{
+	"name": "owark-capture",
+	"version": "0.1.0",
+	"private": true,
+	"license": "GPL-3.0-or-later",
+	"type": "module",
+	"engines": { "node": ">=24" },
+	"dependencies": {
+		"playwright-core": "1.66.1",
+		"single-file-cli": "2.39.0"
+	}
+}

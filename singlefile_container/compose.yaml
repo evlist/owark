@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The network is the default one of Compose: it reaches the internal networks too.
+# The isolation of the network comes with the deployment (slice 003).
+services:
+  owark:
+    build: .
+    image: owark-capture
+    user: node
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      # Docker's default profile, plus what the sandbox of Chromium needs.
+      - seccomp=./seccomp.json
+    shm_size: 512m
+    mem_limit: 2g
+    pids_limit: 512
+    init: true
+
+  # docker compose run --rm test
+  test:
+    extends:
+      service: owark
+    profiles:
+      - test
+    network_mode: none
+    entrypoint: ["node", "--test", "--test-concurrency=1", "/app/test/capture.test.mjs"]

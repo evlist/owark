@@ -23,6 +23,7 @@ Instructions for Claude Code sessions working in this repository.
 - **This repository is public.** No server name, path, address or other detail of Eric's infrastructure, and nothing copied from a private repository.
 - Small vertical slices, test first when practical; document a slice in `docs/slices/` before coding it, and note its dependencies.
 - Every file carries an SPDX header (GPL-3.0-or-later) or is covered by `REUSE.toml`; keep `reuse lint` clean.
+- In `singlefile_container/`: run the tests with `docker compose build && docker compose run --rm -T test`; a bug gets a test that fails without its fix.
 - In `wordpress/`: WordPress coding standards, no `phpcs:ignore` outside tests; capability and nonce checks, translatable strings and `uninstall` handling come with the feature.
 - A step that migrates data is a command that can be run twice, with `--dry-run`, a report and a way to check the result.
 - Anti-robot protections are never got around (`docs/design/refusal.md`).

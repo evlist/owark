@@ -5,14 +5,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Isolation
 
-Everything here is *proposed* and **not tried**. The deployment on a given server (network, firewall, resolver, proxy) is decided outside this public repository.
+Everything here is *proposed*; only the restrictions of the container are coded, and **none is tried on a server**. The deployment on a given server (network, firewall, resolver, proxy) is decided outside this public repository.
 
 ## The capture container
 
 - Called over a **Unix socket** shared with each caller: it listens on no port and cannot reach its callers over a network.
 - Its only network leads outside, plus a DNS resolver. The host and the private, shared and link-local addresses are refused by a firewall, in IPv4 and IPv6, so that this holds after a redirect or a name pointing inside.
 - Non-root, read-only file system, no capability, `no-new-privileges`, limits of memory, processes, time, size and concurrent captures.
-- **Chromium keeps its sandbox** (so it is launched by us: SingleFile CLI disables it when it launches it); a `seccomp` profile is probably needed for it under Docker.
+- **Chromium keeps its sandbox** (so it is launched by us: SingleFile CLI disables it when it launches it); under Docker it needs a wider `seccomp` profile (`singlefile_container/seccomp.json`, tried in the development session).
 - No volume of WordPress is mounted.
 
 ## Showing a copy

@@ -1,0 +1,250 @@
+// SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { crc32, deflateSync } from 'node:zlib';
+import { chromium } from 'playwright-core';
+import { capture } from '../src/capture.mjs';
+
+/** A PNG of the given width, to tell the images apart once they are in the copy. */
+function png( width ) {
+	const chunk = ( type, data ) => {
+		const body = Buffer.concat( [ Buffer.from( type ), data ] );
+		const out = Buffer.alloc( body.length + 8 );
+		out.writeUInt32BE( data.length, 0 );
+		body.copy( out, 4 );
+		out.writeUInt32BE( crc32( body ), body.length + 4 );
+		return out;
+	};
+	const header = Buffer.alloc( 13 );
+	header.writeUInt32BE( width, 0 );
+	header.writeUInt32BE( 1, 4 );
+	header.set( [ 8, 0, 0, 0, 0 ], 8 );
+	return Buffer.concat( [
+		Buffer.from( '89504e470d0a1a0a', 'hex' ),
+		chunk( 'IHDR', header ),
+		chunk( 'IDAT', deflateSync( Buffer.alloc( width + 1 ) ) ),
+		chunk( 'IEND', Buffer.alloc( 0 ) ),
+	] );
+}
+
+let server, base, other;
+
+const pages = () => ( {
+	'/': [ 'text/html; charset=utf-8', `<!doctype html><title>Main</title>
+		<link rel="stylesheet" href="${ other }/style.css">
+		<p onclick="alert(1)">static é</p>
+		<img alt="remote" src="${ other }/remote.png">
+		<div style="height:5000px"></div>
+		<img alt="lazy" loading="lazy" src="/lazy.png">
+		<img alt="observed" id="io" data-src="/observed.png">
+		<iframe src="/frame"></iframe>
+		<iframe src="${ other }/other-frame"></iframe>
+		<script>
+			document.body.insertAdjacentHTML( 'beforeend', '<p>WRITTEN-BY-JS</p>' );
+			new IntersectionObserver( ( [ entry ] ) => {
+				if ( entry.isIntersecting ) { io.src = io.dataset.src; }
+			} ).observe( io );
+		</script>` ],
+	'/frame': [ 'text/html', '<p>SAME-SITE-FRAME</p>' ],
+	'/other-frame': [ 'text/html', '<p>OTHER-SITE-FRAME</p>' ],
+	'/latin': [ 'text/html', Buffer.from( '<meta http-equiv="content-type" content="text/html; charset=iso-8859-1"><p>été à côté</p>', 'latin1' ) ],
+	'/style.css': [ 'text/css', 'body { color: rgb(1, 2, 3) }' ],
+	'/remote.png': [ 'image/png', png( 11 ) ],
+	'/lazy.png': [ 'image/png', png( 12 ) ],
+	'/observed.png': [ 'image/png', png( 13 ) ],
+} );
+
+before( async () => {
+	server = createServer( ( request, response ) => {
+		const found = pages()[ request.url ];
+		// A header sent twice, as many real servers do.
+		response.setHeader( 'X-Twice', [ 'a', 'b' ] );
+		response.writeHead( found ? 200 : 404, { 'Content-Type': found ? found[ 0 ] : 'text/html' } );
+		response.end( found ? found[ 1 ] : '<title>Not found</title>' );
+	} );
+	await new Promise( ( resolve ) => server.listen( 0, '127.0.0.1', resolve ) );
+	base = `http://127.0.0.1:${ server.address().port }`;
+	other = `http://localhost:${ server.address().port }`;
+} );
+
+after( () => server.close() );
+
+/** Opens a copy without network nor JavaScript. */
+async function openCopy( html ) {
+	const file = join( mkdtempSync( join( tmpdir(), 'copy-' ) ), 'page.html' );
+	writeFileSync( file, html );
+	const browser = await chromium.launch( { chromiumSandbox: true } );
+	const context = await browser.newContext( { javaScriptEnabled: false } );
+	const requests = [];
+	await context.route( '**/*', ( route ) => {
+		const url = route.request().url();
+		if ( url.startsWith( 'file:' ) ) {
+			return route.continue();
+		}
+		if ( ! url.startsWith( 'data:' ) ) {
+			requests.push( url );
+		}
+		return route.abort();
+	} );
+	const page = await context.newPage();
+	await page.goto( pathToFileURL( file ).href );
+	const seen = await page.evaluate( () => ( {
+		widths: Object.fromEntries( [ ...document.images ].map( ( i ) => [ i.alt, i.naturalWidth ] ) ),
+		color: getComputedStyle( document.body ).color,
+		text: document.body.innerText,
+	} ) );
+	await browser.close();
+	return { ...seen, requests };
+}
+
+describe( 'a page of the web', () => {
+	let result, html, copy;
+	const processes = [];
+
+	before( async () => {
+		result = await capture( `${ base }/`, {}, () => {
+			for ( const pid of readdirSync( '/proc' ).filter( ( name ) => /^\d+$/.test( name ) ) ) {
+				try {
+					const command = readFileSync( `/proc/${ pid }/cmdline`, 'utf8' );
+					if ( /chrom|headless/.test( command ) ) {
+						const seccomp = readFileSync( `/proc/${ pid }/status`, 'utf8' ).match( /^Seccomp:\s+(\d)/m )[ 1 ];
+						processes.push( { command, seccomp } );
+					}
+				} catch {
+					// The process is gone.
+				}
+			}
+		} );
+		assert.equal( result.meta.error, null );
+		html = result.files[ 'page.html' ].toString();
+		copy = await openCopy( html );
+	} );
+
+	test( 'is described', () => {
+		assert.equal( result.meta.status, 200 );
+		assert.equal( result.meta.title, 'Main' );
+		assert.equal( result.meta.final, `${ base }/` );
+		assert.equal( result.meta.files[ 'page.html' ].size, result.files[ 'page.html' ].length );
+		assert.match( result.meta.files[ 'page.html' ].sha256, /^[0-9a-f]{64}$/ );
+	} );
+
+	test( 'keeps what JavaScript wrote, and no handler', () => {
+		assert.match( copy.text, /WRITTEN-BY-JS/ );
+		assert.doesNotMatch( html, /onclick|alert\(/ );
+	} );
+
+	test( 'keeps what another server gives and what is loaded on scroll', () => {
+		assert.equal( copy.color, 'rgb(1, 2, 3)' );
+		assert.deepEqual( copy.widths, { remote: 11, lazy: 12, observed: 13 } );
+	} );
+
+	test( 'keeps the frames', () => {
+		assert.match( html, /SAME-SITE-FRAME/ );
+		assert.match( html, /OTHER-SITE-FRAME/ );
+	} );
+
+	test( 'loads nothing once saved', () => {
+		assert.deepEqual( copy.requests, [] );
+	} );
+
+	test( 'has no screenshot unless asked', () => {
+		assert.deepEqual( Object.keys( result.files ), [ 'page.html' ] );
+	} );
+
+	test( 'runs in the sandbox of Chromium', () => {
+		assert.ok( processes.every( ( p ) => ! p.command.includes( '--no-sandbox' ) ) );
+		const renderers = processes.filter( ( p ) => p.command.includes( '--type=renderer' ) );
+		assert.ok( renderers.length > 0 );
+		assert.deepEqual( [ ...new Set( renderers.map( ( p ) => p.seccomp ) ) ], [ '2' ] );
+	} );
+} );
+
+test( 'a screenshot is made when asked', async () => {
+	const { meta, files } = await capture( `${ base }/`, { screenshot: true } );
+	assert.equal( meta.error, null );
+	assert.equal( files[ 'page.png' ].subarray( 1, 4 ).toString(), 'PNG' );
+	assert.ok( files[ 'page.png' ].readUInt32BE( 20 ) > 5000, 'the whole page, not the window' );
+} );
+
+test( 'the accents of a page that is not in UTF-8 are kept', async () => {
+	const { files } = await capture( `${ base }/latin` );
+	assert.match( files[ 'page.html' ].toString(), /été à côté/ );
+} );
+
+test( 'a missing page gives no copy', async () => {
+	const { meta, files } = await capture( `${ base }/nothing` );
+	assert.equal( meta.status, 404 );
+	assert.equal( meta.error, 'HTTP 404' );
+	assert.deepEqual( files, {} );
+} );
+
+test( 'an unreachable address is told', async () => {
+	const { meta } = await capture( 'http://127.0.0.1:1/' );
+	assert.match( meta.error, /ERR_/ );
+} );
+
+test( 'a copy that is too large is not returned', async () => {
+	const { meta, files } = await capture( `${ base }/latin`, { maxBytes: 10 } );
+	assert.match( meta.error, /larger than/ );
+	assert.deepEqual( files, {} );
+} );
+
+test( 'a capture that lasts too long is stopped', async () => {
+	const { meta } = await capture( `${ base }/`, { timeout: 500 } );
+	assert.notEqual( meta.error, null );
+} );
+
+describe( 'a local file', () => {
+	let root, address, outside;
+
+	before( () => {
+		const directory = mkdtempSync( join( tmpdir(), 'archive-' ) );
+		root = join( directory, 'archives' );
+		mkdirSync( root );
+		writeFileSync( join( directory, 'secret.png' ), png( 21 ) );
+		writeFileSync( join( root, 'load.php?x=1.css' ), 'body { color: rgb(1, 2, 3) }' );
+		writeFileSync( join( root, 'index.html' ), `<meta charset="utf-8">
+			<link rel="stylesheet" href="load.php%3Fx=1.css">
+			<p>é</p><img alt="secret" src="../secret.png">` );
+		symlinkSync( join( directory, 'secret.png' ), join( root, 'link.png' ) );
+		address = pathToFileURL( join( root, 'index.html' ) ).href;
+		outside = pathToFileURL( join( root, 'link.png' ) ).href;
+	} );
+
+	test( 'is refused by default', async () => {
+		const { meta } = await capture( address );
+		assert.equal( meta.error, 'file: addresses are refused' );
+	} );
+
+	test( 'is captured from the directory that may be read, with its style sheet', async () => {
+		const { meta, files } = await capture( address, { fileRoot: root } );
+		assert.equal( meta.error, null );
+		assert.equal( ( await openCopy( files[ 'page.html' ] ) ).color, 'rgb(1, 2, 3)' );
+	} );
+
+	test( 'is refused outside of that directory, even through a link', async () => {
+		const { meta } = await capture( outside, { fileRoot: root } );
+		assert.match( meta.error, /outside/ );
+	} );
+} );
+
+test( 'other schemes are refused', async () => {
+	const { meta } = await capture( 'data:text/html,hello' );
+	assert.equal( meta.error, 'data: addresses are refused' );
+} );
+
+test( 'the command writes a tar archive, also for a failure', () => {
+	const cli = new URL( '../src/cli.mjs', import.meta.url ).pathname;
+	const run = spawnSync( 'node', [ cli, 'capture', 'data:,x' ], { timeout: 30_000 } );
+	assert.equal( run.status, 1 );
+	const meta = execFileSync( 'tar', [ '-xOf', '-', 'meta.json' ], { input: run.stdout } );
+	assert.equal( JSON.parse( meta ).error, 'data: addresses are refused' );
+} );
