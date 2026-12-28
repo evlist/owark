@@ -22,8 +22,8 @@ docker compose run --rm owark capture 'https://example.org/page' > result.tar
 - **Chromium is launched by us, with its sandbox**, as a non-root user. SingleFile CLI 2.0.83 adds `--no-sandbox` and `--single-process` when it launches the browser itself (read in `lib/constants.js` and `lib/browser.js`), so it must not.
 - Output, a tar archive on standard output:
   - `page.html`: the copy;
-  - `page.png`: screenshot of the whole page, **made in the same visit**;
-  - `meta.json`: requested URL, final URL, HTTP status, title, date (UTC), versions of the tools, size and SHA-256 of the two files, error.
+  - `page.png`, **optional** (decided): screenshot of the whole page, only when asked for with `--screenshot`, **made in the same visit**;
+  - `meta.json`: requested URL, final URL, HTTP status, title, date (UTC), versions of the tools, size and SHA-256 of the files produced, error.
 - A failure still returns `meta.json` with the error, and a non-zero exit code.
 - Only `http:` and `https:` are accepted. `file:` is refused unless a setting of the container names a directory it may read from (needed by slice 004).
 - Limits on duration and size of a capture.
@@ -46,6 +46,7 @@ On pages served locally by the tests, without access to the outside:
 - an image loaded on scroll is in the copy;
 - the copy opened without network and without JavaScript loads nothing;
 - accents of a page that is not in UTF-8;
+- no `page.png` without `--screenshot`, one with it;
 - a 404 and an unreachable address give `meta.json` with the error;
 - `file:` is refused by default;
 - Chromium runs with its sandbox (checked on the running process).

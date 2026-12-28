@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 - **Decided:** many pages need their JavaScript to be run, so `wget` or HTTP requests from PHP are not enough.
 - *Proposed:* Chromium in a separate container, driven by [SingleFile CLI](https://github.com/gildas-lormeau/single-file-cli), which writes the rendered page with its resources into one HTML file. SingleFile is AGPL: it stays in its own container; a modified version offered as a service must publish its source.
-- *Proposed:* for each capture `page.html` (the copy), `page.png` (full-page screenshot, the visual witness, made in the same visit) and `meta.json` (requested and final URL, HTTP status, title, date, file hashes, error).
+- *Proposed:* for each capture `page.html` (the copy), `page.png` (**optional, decided** 2026-12-28: full-page screenshot, the visual witness, made in the same visit) and `meta.json` (requested and final URL, HTTP status, title, date, file hashes, error).
 - *Proposed:* one `capture` command in the image, run by hand to test and called by the service, so that what is tested is what runs. The service listens on a Unix socket ([`isolation.md`](isolation.md)).
 
 Gotenberg was looked at (source read, not run): it makes full-page screenshots but has no HTML export.
