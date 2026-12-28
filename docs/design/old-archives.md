@@ -9,7 +9,12 @@ They are directories of files saved by `wget`, one per link and per date. They h
 
 ## Converting them
 
-*Proposed:* use the capture container to turn each one into a safe self-contained copy, read as a `file:` URL from a volume mounted read-only, with **no network**. The originals are kept.
+**Decided** (2026-12-28): the conversion turns each one into a safe self-contained copy, **in the secured environment**, after the isolated deployment of the service. It is an **external script** that uses the same mechanisms as the WordPress plugin will (the calls to the service), so that the container is not made more complicated. The originals are kept.
+
+*Proposed:*
+
+- The script lists the archives, asks a capture of each as a `file:` URL, stores the results and completes `meta.json` with the original address and the date of the archive. It has `--dry-run`, can be run twice and writes a report.
+- It calls a **second instance of the same image**, with **no network** and the archives mounted read-only, the only instance allowed to read `file:` URLs. The instance that captures the web never reads files.
 
 Findings:
 

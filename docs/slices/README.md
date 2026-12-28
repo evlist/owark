@@ -5,13 +5,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slices
 
-None is started. A slice is documented here before it is coded.
+None is coded. A slice is documented here before it is coded.
 
-*Proposed* order, the first three being enough to recover the old archives without touching WordPress:
+| Slice | Content | Depends on | State |
+|---|---|---|---|
+| [001](001-capture-command.md) | `capture` command: our own image, from a URL to `page.html`, `page.png`, `meta.json` | none | written, to be validated |
+| 002 | Respect of refusals | 001 | planned |
+| 003 | Service on a Unix socket, then its isolated deployment | 001, 002 | planned |
+| 004 | Conversion of the old archives by an external script that calls the service | 001, 003 | planned |
 
-| Slice | Content | Depends on |
-|---|---|---|
-| 001 | `capture` command: our own image with fixed versions of Chromium and SingleFile, sandbox kept; `https:` or `file:` URL to `page.html`, `page.png`, `meta.json`; tests on local pages | none |
-| 002 | Respect of refusals | 001 |
-| 003 | Conversion of the old archives, without network, with `--dry-run`, resumable, with a report | 001 |
-| 004 | Service on a Unix socket, then its isolated deployment | 001, 002 |
+**Decided** (2026-12-28): the conversion comes after the isolated deployment, so that it runs in a secured environment. It does not complicate the container: it is an external script that uses the same mechanisms as the WordPress plugin will.
