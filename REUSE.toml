@@ -1,0 +1,8 @@
+version = 1
+
+# The logo embeds two small bitmaps (the lifebuoy and the sheet) whose origin is not recorded yet.
+[[annotations]]
+path = ["logos/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2011-2020 Eric van der Vlist <vdv@dyomedea.com>"
+SPDX-License-Identifier = "GPL-3.0-or-later"

@@ -1,0 +1,28 @@
+<!--
+SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Architecture
+
+## Current state
+
+**Nothing is coded.** The design is in [`design/`](design/README.md), the planned work in [`slices/`](slices/README.md). The only trials so far used the published image of SingleFile CLI ([`design/capture.md`](design/capture.md), [`design/old-archives.md`](design/old-archives.md)).
+
+## Parts
+
+*Proposed.*
+
+- **Capture container** (`singlefile_container/`): receives a URL, returns the copy and its metadata. Stateless.
+- **WordPress side** (`wordpress/`): finds the links, keeps the queue, asks for captures, stores and shows them. No script of a copy runs when it is shown.
+
+The container is called by WordPress and never calls it.
+
+## Constraints
+
+- **Decided:** JavaScript of a page must be run for its capture; a refusal to be archived is respected.
+- The container runs unknown code and its output is not trusted ([`design/isolation.md`](design/isolation.md)).
+
+## Validation
+
+`reuse lint`. There are no tests yet.
