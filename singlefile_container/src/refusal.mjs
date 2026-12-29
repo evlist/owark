@@ -6,10 +6,38 @@
 export const PRODUCT = 'owark';
 const MAX_ROBOTS_BYTES = 500 * 1024;
 
+const MAX_TEXT = 500;
+// The headers that tell why, or what to do. Never the cookies.
+const TELLING_HEADERS = /^(retry-after|server|date|content-type|x-robots-tag|cf-mitigated|cf-ray|www-authenticate|(x-)?ratelimit.*)$/;
+
+/** What a site wrote is kept short: whoever shows it must still escape it. */
+export const clip = ( text ) => String( text ).slice( 0, MAX_TEXT );
+
+/** The date a Retry-After header means, or null. */
+export function retryDate( value, now = Date.now() ) {
+	if ( value === null || value === undefined ) {
+		return null;
+	}
+	const date = new Date( /^\s*\d+\s*$/.test( value ) ? now + Number( value ) * 1000 : value );
+	return Number.isNaN( date.getTime() ) ? null : date.toISOString();
+}
+
+/**
+ * A site saying no. `code` is stable, to act on and translate; `detail` is a
+ * sentence in English; `facts` is what was seen.
+ */
 export class Refusal extends Error {
-	constructor( reason, detail, retryAfter = null ) {
+	constructor( code, detail, url, facts = {}, retryAfter = null ) {
 		super( `refused: ${ detail }` );
-		this.refusal = { reason, detail, retryAfter };
+		this.refusal = {
+			reason: code.split( '.' )[ 0 ],
+			code,
+			detail,
+			url,
+			retryAfter: retryAfter === null ? null : clip( retryAfter ),
+			retryAt: retryDate( retryAfter ),
+			...facts,
+		};
 	}
 }
 
@@ -18,7 +46,7 @@ export function robotsRules( text ) {
 	const groups = [];
 	let group = null;
 	let naming = false;
-	for ( const line of text.split( /\r\n|\r|\n/ ) ) {
+	for ( const [ index, line ] of text.split( /\r\n|\r|\n/ ).entries() ) {
 		const found = line.replace( /#.*/, '' ).match( /^\s*([a-z-]+)\s*:\s*(.*?)\s*$/i );
 		if ( ! found ) {
 			continue;
@@ -35,13 +63,19 @@ export function robotsRules( text ) {
 		} else if ( key === 'allow' || key === 'disallow' ) {
 			naming = false;
 			if ( group && value ) {
-				group.rules.push( { allow: key === 'allow', path: normalisePath( value ) } );
+				group.rules.push( {
+					allow: key === 'allow',
+					path: normalisePath( value ),
+					text: clip( line.replace( /#.*/, '' ).trim() ),
+					line: index + 1,
+				} );
 			}
 		}
 	}
 	const named = groups.filter( ( g ) => g.agents.includes( PRODUCT ) );
 	const chosen = named.length ? named : groups.filter( ( g ) => g.agents.includes( '*' ) );
-	return chosen.flatMap( ( g ) => g.rules );
+	const agent = named.length ? PRODUCT : '*';
+	return chosen.flatMap( ( g ) => g.rules.map( ( rule ) => ( { ...rule, group: agent } ) ) );
 }
 
 /** Writes a path one way, so that a rule and an address can be compared. */
@@ -75,8 +109,8 @@ function matches( rule, path ) {
 	return ! anchored || at === path.length;
 }
 
-/** The longest rule wins, and Allow on a tie. */
-export function allows( rules, path ) {
+/** The rule that decides for a path: the longest, and Allow on a tie. */
+export function ruling( rules, path ) {
 	const wanted = normalisePath( path );
 	let best = { allow: true, path: '' };
 	for ( const rule of rules ) {
@@ -85,8 +119,10 @@ export function allows( rules, path ) {
 			best = rule;
 		}
 	}
-	return best.allow;
+	return best;
 }
+
+export const allows = ( rules, path ) => ruling( rules, path ).allow;
 
 /**
  * Returns a function that throws a Refusal when robots.txt forbids an address.
@@ -98,20 +134,23 @@ export function robotsChecker( request, timeout ) {
 	const sites = new Map();
 
 	async function read( origin ) {
+		const address = `${ origin }/robots.txt`;
 		let response;
 		try {
-			response = await request.get( `${ origin }/robots.txt`, { timeout, maxRedirects: 5 } );
+			response = await request.get( address, { timeout, maxRedirects: 5 } );
 		} catch ( error ) {
 			throw new Error( `robots.txt cannot be read: ${ error.message.split( '\n' )[ 0 ] }` );
 		}
 		const status = response.status();
+		const robots = { url: response.url(), status };
 		if ( status === 429 || status >= 500 ) {
-			throw new Refusal( 'robots.txt', `robots.txt answers HTTP ${ status }`, response.headers()[ 'retry-after' ] ?? null );
+			return { robots, unavailable: response.headers()[ 'retry-after' ] ?? null, rules: null };
 		}
 		if ( status !== 200 ) {
-			return [];
+			return { robots, rules: [] };
 		}
-		return robotsRules( ( await response.body() ).subarray( 0, MAX_ROBOTS_BYTES ).toString( 'utf8' ) );
+		const text = ( await response.body() ).subarray( 0, MAX_ROBOTS_BYTES ).toString( 'utf8' );
+		return { robots, rules: robotsRules( text ) };
 	}
 
 	return async function check( address ) {
@@ -122,8 +161,14 @@ export function robotsChecker( request, timeout ) {
 		if ( ! sites.has( url.origin ) ) {
 			sites.set( url.origin, read( url.origin ) );
 		}
-		if ( ! allows( await sites.get( url.origin ), url.pathname + url.search ) ) {
-			throw new Refusal( 'robots.txt', `robots.txt disallows ${ url.href }` );
+		const { robots, rules, unavailable } = await sites.get( url.origin );
+		if ( rules === null ) {
+			throw new Refusal( 'robots.unavailable', `robots.txt answers HTTP ${ robots.status }`, url.href, { robots }, unavailable );
+		}
+		const rule = ruling( rules, url.pathname + url.search );
+		if ( ! rule.allow ) {
+			const facts = { robots: { ...robots, group: rule.group, rule: rule.text, line: rule.line } };
+			throw new Refusal( 'robots.disallow', `robots.txt disallows ${ url.href }`, url.href, facts );
 		}
 	};
 }
@@ -149,34 +194,49 @@ function holdsNoarchive( value ) {
 /**
  * Throws when the answer to the request of the page says no.
  *
- * @param {number} status HTTP status.
- * @param {Array}  list   The headers as { name, value }, one entry per header sent.
+ * @param {number}   status  HTTP status.
+ * @param {Array}    list    The headers as { name, value }, one entry per header sent.
+ * @param {object}   answer  Its url, statusText and excerpt (a function reading the text shown).
  */
-export function checkAnswer( status, list ) {
+export async function checkAnswer( status, list, { url = null, statusText = '', excerpt = null } = {} ) {
 	const headers = Object.fromEntries( list.map( ( { name, value } ) => [ name.toLowerCase(), value ] ) );
 	const tags = list.filter( ( h ) => h.name.toLowerCase() === 'x-robots-tag' ).map( ( h ) => h.value );
 	const retryAfter = headers[ 'retry-after' ] ?? null;
+	const http = {
+		status,
+		statusText: clip( statusText ),
+		headers: list
+			.filter( ( h ) => TELLING_HEADERS.test( h.name.toLowerCase() ) )
+			.slice( 0, 20 )
+			.map( ( h ) => ( { name: h.name.toLowerCase(), value: clip( h.value ) } ) ),
+	};
+	// What the site says to whom it turns away, often the most useful of all.
+	const said = async () => ( { ...http, excerpt: excerpt ? clip( await excerpt() ) : null } );
 	if ( headers[ 'cf-mitigated' ] === 'challenge' ) {
-		throw new Refusal( 'challenge', `verification page (HTTP ${ status })`, retryAfter );
+		throw new Refusal( 'challenge.cloudflare', `verification page (HTTP ${ status })`, url, { http: await said() }, retryAfter );
 	}
 	if ( [ 401, 403, 429 ].includes( status ) ) {
-		throw new Refusal( 'http', `HTTP ${ status }`, retryAfter );
+		throw new Refusal( `http.${ status }`, `HTTP ${ status }`, url, { http: await said() }, retryAfter );
 	}
 	// Each header apart: a robot named in one does not reach into the next.
-	if ( tags.some( holdsNoarchive ) ) {
-		throw new Refusal( 'noarchive', 'X-Robots-Tag: noarchive' );
+	const tag = tags.find( holdsNoarchive );
+	if ( tag !== undefined ) {
+		const noarchive = { source: 'X-Robots-Tag', value: clip( tag ) };
+		throw new Refusal( 'noarchive.header', 'X-Robots-Tag: noarchive', url, { noarchive, http } );
 	}
 }
 
 /** Throws when the page itself says no. */
 export async function checkPage( page ) {
-	const contents = await page.evaluate(
+	const metas = await page.evaluate(
 		( product ) => [ ...document.querySelectorAll( 'meta[name][content]' ) ]
 			.filter( ( meta ) => [ 'robots', product ].includes( meta.name.trim().toLowerCase() ) )
-			.map( ( meta ) => meta.content ),
+			.map( ( meta ) => ( { name: meta.name, value: meta.content } ) ),
 		PRODUCT
 	);
-	if ( contents.some( holdsNoarchive ) ) {
-		throw new Refusal( 'noarchive', 'robots meta: noarchive' );
+	const meta = metas.find( ( m ) => holdsNoarchive( m.value ) );
+	if ( meta ) {
+		const noarchive = { source: 'meta', name: clip( meta.name ), value: clip( meta.value ) };
+		throw new Refusal( 'noarchive.meta', 'robots meta: noarchive', page.url(), { noarchive } );
 	}
 }

@@ -6,13 +6,13 @@ import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { capture, USER_AGENT } from '../src/capture.mjs';
-import { allows, checkAnswer, robotsRules } from '../src/refusal.mjs';
+import { allows, checkAnswer, retryDate, robotsRules } from '../src/refusal.mjs';
 
 const allowed = ( text, path ) => allows( robotsRules( text ), path );
-const refused = ( status, headers ) => {
+const refused = async ( status, headers ) => {
 	try {
 		const list = Object.entries( headers ).flatMap( ( [ name, values ] ) => [ values ].flat().map( ( value ) => ( { name, value } ) ) );
-		checkAnswer( status, list );
+		await checkAnswer( status, list );
 		return false;
 	} catch ( error ) {
 		return error.refusal.reason;
@@ -57,21 +57,28 @@ describe( 'robots.txt', () => {
 } );
 
 describe( 'the answer of the page', () => {
-	test( 'statuses and challenge', () => {
-		assert.equal( refused( 401, {} ), 'http' );
-		assert.equal( refused( 403, {} ), 'http' );
-		assert.equal( refused( 429, {} ), 'http' );
-		assert.equal( refused( 503, { 'cf-mitigated': 'challenge' } ), 'challenge' );
-		assert.equal( refused( 404, {} ), false );
+	test( 'statuses and challenge', async () => {
+		assert.equal( await refused( 401, {} ), 'http' );
+		assert.equal( await refused( 403, {} ), 'http' );
+		assert.equal( await refused( 429, {} ), 'http' );
+		assert.equal( await refused( 503, { 'cf-mitigated': 'challenge' } ), 'challenge' );
+		assert.equal( await refused( 404, {} ), false );
 	} );
 
-	test( 'X-Robots-Tag', () => {
+	test( 'X-Robots-Tag', async () => {
 		for ( const value of [ 'noarchive', 'noindex, NoArchive', 'owark: noarchive', [ 'otherbot: noindex', 'noarchive' ] ] ) {
-			assert.equal( refused( 200, { 'x-robots-tag': value } ), 'noarchive', value );
+			assert.equal( await refused( 200, { 'x-robots-tag': value } ), 'noarchive', String( value ) );
 		}
 		for ( const value of [ 'noindex', 'otherbot: noarchive', 'otherbot: noindex, noarchive' ] ) {
-			assert.equal( refused( 200, { 'x-robots-tag': value } ), false, value );
+			assert.equal( await refused( 200, { 'x-robots-tag': value } ), false, value );
 		}
+	} );
+
+	test( 'Retry-After, in seconds or as a date', () => {
+		assert.equal( retryDate( '120', Date.UTC( 2026, 0, 1 ) ), '2026-01-01T00:02:00.000Z' );
+		assert.equal( retryDate( 'Thu, 01 Jan 2026 00:00:00 GMT' ), '2026-01-01T00:00:00.000Z' );
+		assert.equal( retryDate( 'soon' ), null );
+		assert.equal( retryDate( null ), null );
 	} );
 } );
 
@@ -88,7 +95,9 @@ describe( 'a capture', () => {
 		'/meta-by-script': [ 200, {}, '<script>document.head.insertAdjacentHTML("beforeend", "<meta name=owark content=noarchive>")</script>' ],
 		'/two-headers': [ 200, { 'X-Robots-Tag': [ 'otherbot: noindex', 'noarchive' ] }, 'x' ],
 		'/meta-other': [ 200, {}, '<meta name="otherbot" content="noarchive">x' ],
-		'/limited': [ 429, { 'Retry-After': '120' }, 'slow down' ],
+		'/limited': [ 429, { 'Retry-After': '120', 'X-RateLimit-Remaining': '0', 'Set-Cookie': 'a=1' }, '<p>slow\n down</p>' ],
+		'/limited-empty': [ 429, {}, '' ],
+		'/empty-private': [ 403, {}, '' ],
 		'/private': [ 403, {}, 'no' ],
 	};
 
@@ -133,7 +142,7 @@ describe( 'a capture', () => {
 
 	for ( const path of [ '/forbidden', '/to-forbidden', '/script-to-forbidden' ] ) {
 		test( `never requests what robots.txt forbids: ${ path }`, async () => {
-			assert.equal( ( await refusalOf( path ) )?.reason, 'robots.txt' );
+			assert.equal( ( await refusalOf( path ) )?.code, 'robots.disallow' );
 			assert.ok( ! requested( '/forbidden' ) );
 		} );
 	}
@@ -148,14 +157,49 @@ describe( 'a capture', () => {
 		assert.equal( ( await capture( `${ base }/meta-other` ) ).meta.error, null );
 	} );
 
-	test( 'gives up on 429 and 403, and keeps the delay', async () => {
-		assert.deepEqual( await refusalOf( '/limited' ), { reason: 'http', detail: 'HTTP 429', retryAfter: '120' } );
-		assert.equal( ( await refusalOf( '/private' ) ).reason, 'http' );
+	test( 'tells all about a refusal by the server', async () => {
+		const start = Date.now();
+		const refusal = await refusalOf( '/limited' );
+		assert.equal( refusal.code, 'http.429' );
+		assert.equal( refusal.url, `${ base }/limited` );
+		assert.equal( refusal.retryAfter, '120' );
+		assert.ok( Date.parse( refusal.retryAt ) >= start + 120_000 );
+		assert.equal( refusal.http.status, 429 );
+		assert.equal( refusal.http.statusText, 'Too Many Requests' );
+		assert.equal( refusal.http.excerpt, 'slow down' );
+		const names = refusal.http.headers.map( ( h ) => h.name );
+		assert.ok( names.includes( 'retry-after' ) && names.includes( 'x-ratelimit-remaining' ) );
+		assert.ok( ! names.includes( 'set-cookie' ) );
+	} );
+
+	test( 'recognises a refusal without a body', async () => {
+		assert.equal( ( await refusalOf( '/limited-empty' ) )?.code, 'http.429' );
+		assert.equal( ( await refusalOf( '/empty-private' ) )?.code, 'http.403' );
+	} );
+
+	test( 'tells which rule of robots.txt, and the way there', async () => {
+		const { meta } = await capture( `${ base }/to-forbidden` );
+		assert.deepEqual( meta.visited, [ `${ base }/to-forbidden`, `${ base }/forbidden` ] );
+		assert.equal( meta.refusal.code, 'robots.disallow' );
+		assert.equal( meta.refusal.url, `${ base }/forbidden` );
+		assert.deepEqual( meta.refusal.robots, {
+			url: `${ base }/robots.txt`, status: 200, group: '*', rule: 'Disallow: /forbidden', line: 2,
+		} );
+	} );
+
+	test( 'tells where noarchive was said', async () => {
+		assert.deepEqual( ( await refusalOf( '/meta' ) ).noarchive, { source: 'meta', name: 'ROBOTS', value: 'noindex, noarchive' } );
+		const header = await refusalOf( '/two-headers' );
+		assert.equal( header.code, 'noarchive.header' );
+		assert.deepEqual( header.noarchive, { source: 'X-Robots-Tag', value: 'noarchive' } );
+		assert.equal( header.http.excerpt, undefined, 'nothing of a page not to be kept' );
 	} );
 
 	test( 'does not request a page when robots.txt fails', async () => {
 		robots = [ 503, '' ];
-		assert.equal( ( await refusalOf( '/page' ) ).reason, 'robots.txt' );
+		const refusal = await refusalOf( '/page' );
+		assert.equal( refusal.code, 'robots.unavailable' );
+		assert.equal( refusal.robots.status, 503 );
 		assert.ok( ! requested( '/page' ) );
 	} );
 

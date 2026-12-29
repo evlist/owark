@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 002: respecting refusals
 
-State: **coded on 2026-12-29; the 40 tests pass** in the restricted container. Not tried on a server. Depends on: 001. The rule is **decided** ([`../design/refusal.md`](../design/refusal.md)); the choices below are *proposed*.
+State: **coded on 2026-12-29; the 44 tests pass** in the restricted container. Not tried on a server. Depends on: 001. The rule is **decided** ([`../design/refusal.md`](../design/refusal.md)); the choices below are *proposed*.
 
 ## Identity
 
@@ -23,7 +23,25 @@ State: **coded on 2026-12-29; the 40 tests pass** in the restricted container. N
 
 `robots.txt` is read as RFC 9309 says: the group named `owark`, else `*`; longest rule wins, `Allow` on a tie; `*` and `$`; a 4xx other than 429 means there is no rule.
 
-A refusal is a normal result: `meta.json` has a `refusal` (reason, detail, `retryAfter`), no other file, and the exit code is **3**.
+A refusal is a normal result: `meta.json` has a `refusal`, no other file, and the exit code is **3**.
+
+## What `meta.json` tells
+
+**Decided** (2026-12-29): as much as possible about why, to react to it and to show it in an administration page of WordPress.
+
+| Field of `refusal` | Content |
+|---|---|
+| `reason`, `code` | `robots`: `robots.disallow`, `robots.unavailable`; `http`: `http.401`, `http.403`, `http.429`; `challenge.cloudflare`; `noarchive`: `noarchive.header`, `noarchive.meta`. Codes are stable, to act on and translate |
+| `detail` | a sentence in English |
+| `url` | the address concerned (it may be a redirection) |
+| `retryAfter`, `retryAt` | the header as sent, and the date it means |
+| `robots` | address and status of `robots.txt`; group, rule and line that forbid |
+| `http` | status, status text, the telling headers (never cookies), and for 401, 403, 429 and challenges an `excerpt` of the text shown |
+| `noarchive` | where it was said (header or meta) and the exact value |
+
+Beside it, `visited` lists the addresses the page went through.
+
+**What a site wrote is not trusted:** it is cut to 500 characters, and whatever shows it must escape it. Nothing of the content of a `noarchive` page is kept.
 
 ## Limits
 

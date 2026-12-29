@@ -70,12 +70,13 @@ function resourceFilter( target, fileRoot ) {
  * Holds every request of the page itself, redirections included, until robots.txt
  * allows it. Returns a function giving what stopped one.
  */
-async function guard( cdp, robots ) {
+async function guard( cdp, robots, visited ) {
 	let stopped = null;
 	const { frameTree } = await cdp.send( 'Page.getFrameTree' );
 	cdp.on( 'Fetch.requestPaused', async ( { requestId, frameId, request } ) => {
 		try {
 			if ( frameId === frameTree.frame.id ) {
+				visited.push( request.url );
 				await robots( request.url );
 			}
 			await cdp.send( 'Fetch.continueRequest', { requestId } );
@@ -116,7 +117,7 @@ async function visit( browser, target, settings, meta, inspect ) {
 	const collect = await install( cdp, meta.requested, resourceFilter( target, settings.fileRoot ) );
 	const stopped = isFile
 		? () => null
-		: await guard( cdp, robotsChecker( context.request, settings.timeout ) );
+		: await guard( cdp, robotsChecker( context.request, settings.timeout ), meta.visited );
 
 	// The last answer the page itself got: a script may have moved it elsewhere.
 	let answer = null;
@@ -135,7 +136,11 @@ async function visit( browser, target, settings, meta, inspect ) {
 			return;
 		}
 		meta.status = answer.status();
-		checkAnswer( meta.status, await answer.headersArray() );
+		await checkAnswer( meta.status, await answer.headersArray(), {
+			url: answer.url(),
+			statusText: answer.statusText(),
+			excerpt: () => page.evaluate( () => document.body?.innerText.replace( /\s+/g, ' ' ).trim() ?? '' ).catch( () => '' ),
+		} );
 		if ( meta.status >= 400 ) {
 			throw new Error( `HTTP ${ meta.status }` );
 		}
@@ -145,7 +150,10 @@ async function visit( browser, target, settings, meta, inspect ) {
 	try {
 		await page.goto( target, { waitUntil: 'load', timeout: settings.timeout } );
 	} catch ( error ) {
-		throw stopped() ?? error;
+		// Chromium gives an error for a refusal without a body: the answer says why.
+		if ( stopped() || ! answer || answer.status() < 400 ) {
+			throw stopped() ?? error;
+		}
 	}
 	await settle( page );
 	meta.final = page.url();
@@ -192,6 +200,7 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 		date: new Date().toISOString(),
 		versions: { owark: version, singlefile: singleFileVersion, chromium: null },
 		files: {},
+		visited: [],
 		refusal: null,
 		error: null,
 	};

@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Respecting a refusal
 
-**Decided** (2026-12-26): anti-robot protections are not got around. When a site forbids archiving, the prohibition is respected. A refusal is a normal result, recorded as such.
+**Decided** (2026-12-26): anti-robot protections are not got around. When a site forbids archiving, the prohibition is respected. A refusal is a normal result, recorded as such, with everything known about its reason (**decided** 2026-12-29).
 
 *Proposed,* coded in [slice 002](../slices/002-refusals.md): what counts as a refusal.
 
