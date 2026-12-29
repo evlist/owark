@@ -26,13 +26,21 @@ services:
   service:
     extends:
       service: owark
-    command: ["serve"]
+    command: ["supervise"]
     restart: unless-stopped
+    # The supervisor is root to update Chromium; the service and Chromium are not.
+    user: root
+    read_only: false
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+      - KILL
     environment:
       # The group of the caller, www-data in the WordPress images.
       OWARK_SOCKET_GID: ${OWARK_CALLER_GID:-33}
-    group_add:
-      - "${OWARK_CALLER_GID:-33}"
     volumes:
       - socket:/run/owark
     healthcheck:
@@ -44,11 +52,16 @@ services:
   # OWARK_ARCHIVES=/path docker compose --profile files up -d files
   files:
     extends:
-      service: service
+      service: owark
+    command: ["serve"]
+    restart: unless-stopped
+    group_add:
+      - "${OWARK_CALLER_GID:-33}"
     profiles:
       - files
     network_mode: none
     environment:
+      OWARK_SOCKET_GID: ${OWARK_CALLER_GID:-33}
       OWARK_FILE_ROOT: /archives
     volumes:
       - files-socket:/run/owark

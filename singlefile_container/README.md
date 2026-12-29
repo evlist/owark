@@ -54,6 +54,12 @@ sudo curl --unix-socket "$(docker volume inspect -f '{{.Mountpoint}}' singlefile
 | `OWARK_QUEUE` | 10 | How many captures may wait. |
 | `OWARK_SITE_DELAY` | 10000 | Milliseconds between two captures on one site. |
 
+## Updates of Chromium
+
+The service updates the Chromium of Debian by itself, at start and every hour, and is **frozen** meanwhile: `POST /capture` answers 503 with why, until the tests pass ([slice 007](../docs/slices/007-chromium-updates.md)). It opens about a minute after its start. `GET /health` tells the state; `POST /update` (or the command `update`) asks for a check now. `OWARK_UPDATE_INTERVAL`: seconds between two checks (3600).
+
+The other commands and the instance for the old archives use the Chromium of the image: `docker compose build --pull --no-cache` brings it up to date.
+
 ## Refusals
 
 The command announces itself as `owark/1.9 (+https://github.com/evlist/owark)` and keeps no copy of a page its site does not want archived: `robots.txt`, `noarchive`, 401, 403, 429 ([slice 002](../docs/slices/002-refusals.md)). A site can forbid it by the name `owark`.

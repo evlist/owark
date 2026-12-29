@@ -15,6 +15,7 @@ export function createQueue( { length, siteDelay } ) {
 	const readyAt = new Map();
 	let running = false;
 	let timer = null;
+	let idlers = [];
 
 	function next() {
 		clearTimeout( timer );
@@ -43,12 +44,25 @@ export function createQueue( { length, siteDelay } ) {
 				if ( job.site ) {
 					readyAt.set( job.site, Date.now() + siteDelay );
 				}
+				idlers.splice( 0 ).forEach( ( resolve ) => resolve() );
 				next();
 			} );
 	}
 
 	return {
 		state: () => ( { busy: running, waiting: waiting.length } ),
+
+		/** Resolves when no job is running. */
+		idle: () => ( running ? new Promise( ( resolve ) => idlers.push( resolve ) ) : Promise.resolve() ),
+
+		/** Turns away all who wait. */
+		flush( error ) {
+			clearTimeout( timer );
+			for ( const job of waiting.splice( 0 ) ) {
+				job.signal.removeEventListener( 'abort', job.abandon );
+				job.reject( error );
+			}
+		},
 
 		/**
 		 * @param {string|null} site   What is spaced out, null for nothing.

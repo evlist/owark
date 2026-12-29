@@ -22,6 +22,8 @@ export const DEFAULTS = {
 	maxBytes: 50 * 1024 * 1024,
 	// An AbortSignal stopping the capture.
 	signal: null,
+	// The package of Debian, without the wrapper script around it.
+	chromium: '/usr/lib/chromium/chromium',
 };
 
 const [ major, minor ] = version.split( '.' );
@@ -215,9 +217,13 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 		const target = await checkAddress( requested, settings.fileRoot );
 		browser = await chromium.launch( {
 			chromiumSandbox: true,
+			executablePath: settings.chromium,
 			args: [
 				// Also for what is read outside of the page, which the context does not cover.
 				`--user-agent=${ USER_AGENT }`,
+				// SingleFile is not installed in a frame running in another process.
+				// Little is lost: one page per browser, with no cookie nor account.
+				'--disable-site-isolation-trials',
 				// Without this one the style sheets of a local page are lost.
 				...( target.startsWith( 'file:' ) ? [ '--allow-file-access-from-files' ] : [] ),
 			],

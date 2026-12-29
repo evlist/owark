@@ -13,7 +13,7 @@ The service runs on a server where it can reach the public web and nothing else.
 
 ## Content
 
-- A Compose file for a server: the restrictions of slices 001 and 003, a network of its own where it is the only client besides its DNS resolver, the socket volume, restart policy and health check.
+- A Compose file for a server: the restrictions of slices 001, 003 and 007 (the egress also reaches the Debian mirrors), a network of its own where it is the only client besides its DNS resolver, the socket volume, restart policy and health check.
 - Firewall rules, IPv4 and IPv6, refusing the host and the private, shared and link-local addresses.
 - The second instance, without network, for the old archives.
 - A **check script**, run from the container, that must fail to reach the host, a private address, another container and the metadata addresses, and succeed to reach a public site; run again after a restart of Docker and of the machine.

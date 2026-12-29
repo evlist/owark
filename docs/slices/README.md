@@ -15,6 +15,7 @@ A slice is documented here before it is coded.
 | [004](004-deployment.md) | Isolated deployment | 003 | written, to be validated |
 | 005 | Conversion of the old archives by an external script that calls the service | 001, 004 | planned |
 | [006](006-service-tcp.md) | The same service over TCP | 003 | later, if needed |
+| [007](007-chromium-updates.md) | The container updates its Chromium | 003 | coded, tests pass; not tried on a server |
 
 **Decided** (2026-12-28): the conversion comes after the isolated deployment, so that it runs in a secured environment. It does not complicate the container: it is an external script that uses the same mechanisms as the WordPress plugin will.
 

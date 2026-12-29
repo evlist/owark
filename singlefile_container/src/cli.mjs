@@ -6,17 +6,22 @@
 // serve                          the service on a Unix socket
 // request [--screenshot] <url>   the same as capture, asked to the running service
 // health                         whether the running service answers
+// update                         asks it to look for a newer Chromium now
+// supervise                      as root: the service, kept up to date
 
 import { parseArgs } from 'node:util';
 import { archive, outcome } from './archive.mjs';
 import { capture, DEFAULTS } from './capture.mjs';
 import { call } from './client.mjs';
 import { serve, SERVICE_DEFAULTS } from './service.mjs';
+import { supervise } from './supervisor.mjs';
 
 const USAGE = `usage: capture [--screenshot] <url> > result.tar
        serve
        request [--screenshot] <url> > result.tar
-       health`;
+       health
+       update
+       supervise`;
 
 // 3: the site says no, which is a result and not a failure.
 const EXIT = { ok: 0, error: 1, refused: 3 };
@@ -56,6 +61,8 @@ const commands = {
 	},
 
 	async serve() {
+		// The supervisor speaks to its child: frozen until it says otherwise.
+		const supervised = process.env.OWARK_SUPERVISED === '1';
 		const service = await serve( {
 			socket,
 			socketMode: number( 'OWARK_SOCKET_MODE', SERVICE_DEFAULTS.socketMode, { radix: 8 } ),
@@ -63,11 +70,31 @@ const commands = {
 			queue: number( 'OWARK_QUEUE', SERVICE_DEFAULTS.queue, { minimum: 0 } ),
 			siteDelay: number( 'OWARK_SITE_DELAY', SERVICE_DEFAULTS.siteDelay, { minimum: 0 } ),
 			capture: captureSettings(),
+			...( supervised && {
+				state: { status: 'frozen', reason: 'starting' },
+				update: () => process.send( 'update' ),
+			} ),
 		} );
+		if ( supervised ) {
+			process.on( 'message', async ( { id, state } ) => {
+				await service.setState( state );
+				process.send( { done: id } );
+			} );
+			process.on( 'disconnect', () => process.exit( 1 ) );
+			process.send( 'ready' );
+		}
 		console.error( `listening on ${ socket }` );
 		for ( const signal of [ 'SIGTERM', 'SIGINT' ] ) {
 			process.once( signal, () => service.close().then( () => process.exit( 0 ) ) );
 		}
+		return 0;
+	},
+
+	async supervise() {
+		await supervise( {
+			interval: number( 'OWARK_UPDATE_INTERVAL', 3600, { minimum: 60 } ) * 1000,
+			socketGroup: number( 'OWARK_SOCKET_GID', null, { minimum: 0 } ),
+		} );
 		return 0;
 	},
 
@@ -86,6 +113,12 @@ const commands = {
 		console.log( body.toString().trim() );
 		return status === 200 ? 0 : 1;
 	},
+
+	async update() {
+		const { status, body } = await call( socket, 'POST', '/update' );
+		console.log( body.toString().trim() );
+		return status === 202 ? 0 : 1;
+	},
 };
 
 let command, url, screenshot;
@@ -96,7 +129,7 @@ try {
 	} );
 	[ command, url ] = positionals;
 	screenshot = values.screenshot;
-	const wanted = { capture: 2, request: 2, serve: 1, health: 1 }[ command ];
+	const wanted = { capture: 2, request: 2, serve: 1, health: 1, update: 1, supervise: 1 }[ command ];
 	if ( positionals.length !== wanted ) {
 		throw new Error( USAGE );
 	}

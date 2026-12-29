@@ -19,7 +19,13 @@ export const SERVICE_DEFAULTS = {
 	socketGroup: null,
 	queue: 10,
 	siteDelay: 10_000,
+	// What the supervisor says; 'frozen' turns the captures away.
+	state: { status: 'ok' },
+	// Called by POST /update, when there is a supervisor.
+	update: null,
 };
+
+class Frozen extends Error {}
 
 class HttpError extends Error {
 	constructor( status, message, headers = {} ) {
@@ -99,10 +105,19 @@ export async function serve( options = {}, capture = realCapture ) {
 	const settings = { ...SERVICE_DEFAULTS, ...options };
 	const queue = createQueue( { length: settings.queue, siteDelay: settings.siteDelay } );
 	const stop = new AbortController();
+	let state = settings.state;
+	const frozen = () => state.status === 'frozen';
 
 	async function answer( request, response ) {
 		if ( request.method === 'GET' && request.url === '/health' ) {
-			return send( response, 200, { status: 'ok', ...queue.state() } );
+			return send( response, 200, { ...state, ...queue.state() } );
+		}
+		if ( request.url === '/update' && settings.update ) {
+			if ( request.method !== 'POST' ) {
+				throw new HttpError( 405, 'use POST', { Allow: 'POST' } );
+			}
+			settings.update();
+			return send( response, 202, state );
 		}
 		if ( request.url !== '/capture' ) {
 			throw new HttpError( 404, 'not found' );
@@ -116,6 +131,9 @@ export async function serve( options = {}, capture = realCapture ) {
 		const { protocol, hostname } = new URL( url );
 		const signal = AbortSignal.any( [ gone.signal, stop.signal ] );
 		const site = protocol === 'file:' ? null : hostname;
+		if ( frozen() ) {
+			throw new Frozen();
+		}
 		const result = await queue.add( site, signal, () => capture( url, { ...settings.capture, screenshot, signal } ) );
 		const body = await archive( result );
 		response.writeHead( 200, {
@@ -130,6 +148,9 @@ export async function serve( options = {}, capture = realCapture ) {
 		answer( request, response ).catch( ( error ) => {
 			if ( response.destroyed || response.headersSent ) {
 				return response.destroy();
+			}
+			if ( error instanceof Frozen ) {
+				return send( response, 503, state, { 'Retry-After': String( BUSY_RETRY_SECONDS ) } );
 			}
 			if ( error instanceof QueueFull ) {
 				return send( response, 503, { error: error.message }, { 'Retry-After': String( BUSY_RETRY_SECONDS ) } );
@@ -154,6 +175,15 @@ export async function serve( options = {}, capture = realCapture ) {
 	await chmod( settings.socket, settings.socketMode );
 
 	return {
+		/** Freezing turns away those who wait, and resolves when nothing runs. */
+		async setState( next ) {
+			state = next;
+			if ( frozen() ) {
+				queue.flush( new Frozen() );
+				await queue.idle();
+			}
+		},
+
 		close() {
 			stop.abort( new Error( 'the service stops' ) );
 			return new Promise( ( resolve ) => {

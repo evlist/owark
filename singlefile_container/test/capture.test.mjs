@@ -11,7 +11,7 @@ import { after, before, describe, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
-import { capture, USER_AGENT } from '../src/capture.mjs';
+import { capture, USER_AGENT, DEFAULTS } from '../src/capture.mjs';
 
 /** A PNG of the given width, to tell the images apart once they are in the copy. */
 function png( width ) {
@@ -83,7 +83,7 @@ after( () => server.close() );
 async function openCopy( html ) {
 	const file = join( mkdtempSync( join( tmpdir(), 'copy-' ) ), 'page.html' );
 	writeFileSync( file, html );
-	const browser = await chromium.launch( { chromiumSandbox: true } );
+	const browser = await chromium.launch( { chromiumSandbox: true, executablePath: DEFAULTS.chromium } );
 	const context = await browser.newContext( { javaScriptEnabled: false } );
 	const requests = [];
 	await context.route( '**/*', ( route ) => {
