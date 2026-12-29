@@ -30,7 +30,7 @@ With 1 and 3 there is no file but `meta.json`.
 
 The command announces itself as `owark/1.9 (+https://github.com/evlist/owark)` and keeps no copy of a page its site does not want archived: `robots.txt`, `noarchive`, 401, 403, 429 ([slice 002](../docs/slices/002-refusals.md)). A site can forbid it by the name `owark`.
 
-**The network is not isolated yet** (slice 003): the container reaches whatever the host's default Docker network reaches, internal addresses included. Capture only addresses you trust.
+**The network is not isolated yet** (slice 004): the container reaches whatever the host's default Docker network reaches, internal addresses included. Capture only addresses you trust.
 
 ## Settings (environment variables)
 

@@ -25,7 +25,7 @@ docker compose run --rm -T owark capture 'https://example.org/page' > result.tar
   - `page.png`, **optional** (decided): screenshot of the whole page, only when asked for with `--screenshot`, **made in the same visit**;
   - `meta.json`: requested URL, final URL, HTTP status, title, date (UTC), versions of the tools, size and SHA-256 of the files produced, error.
 - A failure still returns `meta.json` with the error, and a non-zero exit code.
-- Only `http:` and `https:` are accepted. `file:` is refused unless a setting of the container names a directory it may read from (needed by slice 004).
+- Only `http:` and `https:` are accepted. `file:` is refused unless a setting of the container names a directory it may read from (needed by the conversion of the old archives).
 - Limits on duration and size of a capture.
 - Window size is a setting (default 1280 x 900).
 
@@ -71,4 +71,4 @@ On pages served locally by the tests, without access to the outside:
 
 ## Not in this slice
 
-Refusals (`robots.txt`, `noarchive`: slice 002, so until then capture only pages one may archive), the service and the network isolation (003), the old archives (004), WordPress.
+Refusals (`robots.txt`, `noarchive`: slice 002, so until then capture only pages one may archive), the service (003), the network isolation (004), the old archives (005), WordPress.

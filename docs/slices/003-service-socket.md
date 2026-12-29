@@ -1,0 +1,33 @@
+<!--
+SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Slice 003: the service on a Unix socket
+
+State: **written, to be validated; nothing coded.** Depends on: 001, 002. Everything here is *proposed* unless marked otherwise.
+
+## Goal
+
+The capture stays running and is called by another container, without any port (**decided**: socket first).
+
+## Content
+
+- A `serve` command of the image: HTTP on the socket `OWARK_SOCKET` (default `/run/owark/owark.sock`), in a volume shared with the caller.
+- `POST /capture`, a JSON body `{ "url": "…", "screenshot": false }`: answers **200** with the same tar archive as the command. A capture that failed or was refused is also a 200: `meta.json` tells it, and a header `Owark-Result: ok | error | refused` saves opening the archive.
+- `GET /health`.
+- 400 for a wrong request, 413 for a body too large, **503 with `Retry-After`** when the queue is full.
+- **One capture at a time**, a queue of limited length (`OWARK_QUEUE`, default 10). A caller that goes away cancels its capture.
+- **Requests to one site are spaced out** (`OWARK_SITE_DELAY`, default 10 seconds). The service does not retry: `retryAfter` is given back to the caller.
+- One browser per capture, as the command.
+- A second instance, same image, with `OWARK_FILE_ROOT` and no network, serves the `file:` captures (slice 005).
+- A test with `curl --unix-socket`, documented.
+
+## To check
+
+- Who may connect: the mode and group of the socket, the image running as `node` (uid 1000) and WordPress as `www-data` (uid 33).
+- Whether a caller can use a socket in a volume mounted read-only.
+
+## Tests
+
+Without network, through the socket: a capture, a refusal, a failure, wrong requests, a full queue, a caller that goes away, the delay between two requests to one site, a restart over an old socket file.

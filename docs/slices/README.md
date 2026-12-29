@@ -11,7 +11,11 @@ A slice is documented here before it is coded.
 |---|---|---|---|
 | [001](001-capture-command.md) | `capture` command: our own image, from a URL to `page.html`, `meta.json` and, if asked, `page.png` | none | coded, tests pass and tried on a server |
 | [002](002-refusals.md) | Respect of refusals | 001 | coded, tests pass; not tried on a server |
-| 003 | Service on a Unix socket, then its isolated deployment | 001, 002 | planned |
-| 004 | Conversion of the old archives by an external script that calls the service | 001, 003 | planned |
+| [003](003-service-socket.md) | Service on a Unix socket | 001, 002 | written, to be validated |
+| [004](004-deployment.md) | Isolated deployment | 003 | written, to be validated |
+| 005 | Conversion of the old archives by an external script that calls the service | 001, 004 | planned |
+| [006](006-service-tcp.md) | The same service over TCP | 003 | later, if needed |
 
 **Decided** (2026-12-28): the conversion comes after the isolated deployment, so that it runs in a secured environment. It does not complicate the container: it is an external script that uses the same mechanisms as the WordPress plugin will.
+
+**Decided** (2026-12-29): the service accepts both a Unix socket and TCP, in separate slices: the socket first, TCP later if needed.
