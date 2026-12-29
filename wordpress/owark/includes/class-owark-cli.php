@@ -42,4 +42,23 @@ class Owark_CLI {
 				: sprintf( 'The queue holds %d addresses, cited %d times. Run it again: nothing should change.', $counts['links'], $counts['citations'] )
 		);
 	}
+
+	/**
+	 * Fills the columns deduced from what is stored (sites, redirections,
+	 * cookie banners). Done when the plugin is updated; it can be run again.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--dry-run]
+	 * : Only count what would change.
+	 *
+	 * @param array $args  Positional arguments.
+	 * @param array $assoc Options.
+	 */
+	public function reindex( $args, $assoc ) {
+		$dry_run = (bool) WP_CLI\Utils\get_flag_value( $assoc, 'dry-run', false );
+		$report  = Owark_Queue::reindex( $dry_run );
+		WP_CLI::log( sprintf( 'Links changed: %d. Captures changed: %d.', $report['links'], $report['captures'] ) );
+		WP_CLI::success( $dry_run ? 'Dry run: nothing changed.' : 'Run it again: nothing should change.' );
+	}
 }

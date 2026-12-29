@@ -82,4 +82,29 @@ class Owark_Links {
 		}
 		return $kept;
 	}
+
+	/**
+	 * The site of an address: its host, without www.
+	 *
+	 * @param string $url Address.
+	 * @return string
+	 */
+	public static function site( $url ) {
+		return preg_replace( '/^www\./', '', strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ) );
+	}
+
+	/**
+	 * Whether two addresses are the same page for a reader: http or https, www
+	 * or not, with a final slash or not.
+	 *
+	 * @param string $first  Address.
+	 * @param string $second Address.
+	 * @return bool
+	 */
+	public static function same_page( $first, $second ) {
+		$plain = static function ( $url ) {
+			return untrailingslashit( preg_replace( '#^https?://(www\.)?#i', '', (string) $url ) );
+		};
+		return $plain( $first ) === $plain( $second );
+	}
 }

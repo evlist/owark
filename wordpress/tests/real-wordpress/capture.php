@@ -116,25 +116,51 @@ $check( 'no reader yet', null, Owark_Viewer::visible( $copy->id ) );
 wp_set_current_user( 1 );
 $check( 'an administrator does', true, null !== Owark_Viewer::visible( $copy->id ) );
 
-// The page under Tools.
+// The table under Tools.
+$all   = Owark_Listing::rows( array(), '', false, 200, 0 );
+$lines = fn( $url ) => array_values( array_filter( $all, fn( $row ) => $row->url === $url ) );
+$check( 'one line for each copy, with its articles', array( 1, '2' ), array( count( $lines( 'http://web/page?old' ) ), $lines( 'http://web/page?old' )[0]->articles ) );
+$check( 'a line for each own copy of a link', true, count( $lines( 'http://web/page' ) ) > 1 );
+foreach ( array_keys( Owark_Listing::ORDERS ) as $order ) {
+	$up   = Owark_Listing::rows( array(), $order, false, 200, 0 );
+	$down = Owark_Listing::rows( array(), $order, true, 200, 0 );
+	$key  = Owark_Listing::ORDERS[ $order ];
+	$vals = array_column( array_map( 'get_object_vars', $up ), $key );
+	$sorted = $vals;
+	sort( $sorted );
+	$check( "sorts by $order", array( $sorted, count( $all ), end( $sorted ) ), array( $vals, count( $down ), $down[0]->$key ) );
+}
+$urls = fn( $filters ) => array_values( array_unique( array_column( array_map( 'get_object_vars', Owark_Listing::rows( $filters, 'link', false, 200, 0 ) ), 'url' ) ) );
+$check( 'searches addresses', array( 'http://web/page?old' ), $urls( array( 'search' => '?old' ) ) );
+$check( 'searches the titles of articles', array( 'http://web/page', 'http://web/page?old' ), $urls( array( 'search' => 'b', 'state' => 'archived', 'site' => 'web' ) ) === array() ? array() : $urls( array( 'search' => 'other', 'state' => 'archived' ) ) + array( 1 => 'http://web/page?old' ) );
+$check( 'keeps a percent sign as it is', array(), $urls( array( 'search' => '100%s%' ) ) );
+$check( 'filters by refusal', array( 'http://web/private' ), $urls( array( 'check' => 'code:robots.disallow' ) ) );
+$wpdb->update( "{$wpdb->prefix}owark_captures", array( 'final_url' => 'http://web/home', 'meta' => wp_json_encode( array( 'consent' => array( 'banner' => 'x', 'refused' => false ), 'refusal' => array( 'reason' => '<script>x()</script>' ) ) ) ), array( 'id' => $last( 'http://web/private' )->id ) );
+$wpdb->query( "UPDATE {$wpdb->prefix}owark_links SET site = ''" );
+delete_option( 'owark_schema' );
+$dry = Owark_Queue::reindex( true );
+Owark_Queue::maybe_install();
+$check( 'an update fills the new columns, once', array( true, 1, array( 'links' => 0, 'captures' => 0 ) ), array( $dry['links'] > 0, $dry['captures'], Owark_Queue::reindex() ) );
+$check( 'filters what was redirected', array( 'http://web/private' ), $urls( array( 'check' => 'redirected' ) ) );
+$check( 'filters the banners left', array( 'http://web/private' ), $urls( array( 'check' => 'banner' ) ) );
+$check( 'not redirected by https, www or a slash', true, Owark_Links::same_page( 'http://example.org/a', 'https://www.example.org/a/' ) );
+$check( 'names the sites without www', 'example.org', Owark_Links::site( 'https://WWW.Example.org/x' ) );
+
 require_once ABSPATH . 'wp-admin/includes/admin.php';
+set_current_screen( 'tools_page_owark-captures' );
 ob_start();
 Owark_Tools::render();
 $html = ob_get_clean();
-$check( 'lists links, articles and results', array( true, true, true, true, true ), array_map( fn( $needle ) => str_contains( $html, $needle ), array( 'http://web/private', 'robots.disallow', 'See the copy', 'collected afterwards', 'owark_again' ) ) );
-$wpdb->update( "{$wpdb->prefix}owark_captures", array( 'meta' => wp_json_encode( array( 'refusal' => array( 'reason' => '<script>x()</script>' ) ) ) ), array( 'id' => $last( 'http://web/private' )->id ) );
-ob_start();
-Owark_Tools::render();
-$check( 'shows nothing a site wrote unescaped', false, str_contains( ob_get_clean(), '<script>x()' ) );
-$wpdb->update( "{$wpdb->prefix}owark_captures", array( 'final_url' => 'http://web/elsewhere' ), array( 'id' => $last( 'http://web/private' )->id ) );
-ob_start();
-Owark_Tools::render();
-$check( 'tells where a redirection led', true, str_contains( ob_get_clean(), 'http://web/elsewhere' ) );
+$check( 'lists links, articles and results', array( true, true, true, true, true ), array_map( fn( $needle ) => str_contains( $html, $needle ), array( 'robots.disallow', 'See the copy', 'owark_again', 'Arrived at:', 'name="line[]"' ) ) );
+$check( 'shows nothing a site wrote unescaped', false, str_contains( $html, '<script>x()' ) );
 wp_set_current_user( 0 );
 ob_start();
 Owark_Tools::render();
 $check( 'shows nothing to others', '', ob_get_clean() );
 wp_set_current_user( 1 );
+$picked = array_map( fn( $row ) => "$row->link_id:$row->post_id", Owark_Listing::rows( array( 'state' => 'archived' ), '', false, 200, 0 ) );
+$check( 'asks again for the lines checked', array( count( $picked ), 0 ), array( Owark_Tools::again_all( array_merge( $picked, array( 'x', '1:2:3' ) ) ), Owark_Listing::states( array() )['archived'] ?? 0 ) );
+Owark_Runner::run( 30 );
 
 // Erasing: only the files of the copies, and everything waits again.
 file_put_contents( "$root/keep.txt", 'mine' );

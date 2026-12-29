@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Queue {
 
-	const SCHEMA         = 3;
+	const SCHEMA         = 4;
 	const SCHEMA_OPTION  = 'owark_schema';
 	const STATE_PENDING  = 'pending';
 	const STATE_ARCHIVED = 'archived';
@@ -82,9 +82,11 @@ class Owark_Queue {
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				url_hash char(64) NOT NULL,
 				url text NOT NULL,
+				site varchar(191) NOT NULL DEFAULT '',
 				created datetime NOT NULL,
 				PRIMARY KEY  (id),
-				UNIQUE KEY url_hash (url_hash)
+				UNIQUE KEY url_hash (url_hash),
+				KEY site (site)
 			) $collate;"
 		);
 		dbDelta(
@@ -132,11 +134,14 @@ class Owark_Queue {
 				retry_at datetime NULL,
 				error text NOT NULL,
 				meta longtext NOT NULL,
+				redirected tinyint unsigned NOT NULL DEFAULT 0,
+				banner tinyint unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id),
 				KEY link (link_id),
 				KEY outcome (outcome)
 			) $collate;"
 		);
+		self::reindex();
 		update_option( self::SCHEMA_OPTION, self::SCHEMA, true );
 	}
 
@@ -238,10 +243,11 @@ class Owark_Queue {
 			// Two requests may add the same address at the same time.
 			$wpdb->query(
 				$wpdb->prepare(
-					'INSERT IGNORE INTO %i (url_hash, url, created) VALUES (%s, %s, %s)',
+					'INSERT IGNORE INTO %i (url_hash, url, site, created) VALUES (%s, %s, %s, %s)',
 					self::links_table(),
 					hash( 'sha256', $url ),
 					$url,
+					Owark_Links::site( $url ),
 					current_time( 'mysql', true )
 				)
 			);
@@ -442,30 +448,48 @@ class Owark_Queue {
 	}
 
 	/**
-	 * Lines of the page which follows the collection, the latest first.
+	 * Fills the columns deduced from what is stored. It can be run again.
 	 *
-	 * @param string $state  Only this state, or all.
-	 * @param int    $limit  How many.
-	 * @param int    $offset From.
-	 * @return object[]
+	 * @param bool $dry_run Only counts what would change.
+	 * @return array With 'links' and 'captures' changed.
 	 */
-	public static function listing( $state, $limit, $offset ) {
+	public static function reindex( $dry_run = false ) {
 		global $wpdb;
-		return $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT t.*, l.url, c.captured, c.outcome, c.http_status, c.code, c.error, c.file, c.meta, c.final_url
-					FROM %i t INNER JOIN %i l ON l.id = t.link_id LEFT JOIN %i c ON c.id = t.capture_id
-					WHERE (%s = %s OR t.state = %s) ORDER BY t.created DESC, t.link_id DESC LIMIT %d OFFSET %d',
-				self::targets_table(),
-				self::links_table(),
-				Owark_Captures::table(),
-				$state,
-				'',
-				$state,
-				$limit,
-				$offset
-			)
+		$report = array(
+			'links'    => 0,
+			'captures' => 0,
 		);
+		foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT id, url, site FROM %i', self::links_table() ) ) as $link ) {
+			$site = Owark_Links::site( $link->url );
+			if ( $site !== $link->site ) {
+				++$report['links'];
+				if ( ! $dry_run ) {
+					$wpdb->update( self::links_table(), array( 'site' => $site ), array( 'id' => $link->id ) );
+				}
+			}
+		}
+		$last = 0;
+		do {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT c.id, c.final_url, c.meta, c.redirected, c.banner, l.url FROM %i c INNER JOIN %i l ON l.id = c.link_id WHERE c.id > %d ORDER BY c.id LIMIT 200',
+					Owark_Captures::table(),
+					self::links_table(),
+					$last
+				)
+			);
+			foreach ( $rows as $row ) {
+				$last  = (int) $row->id;
+				$marks = Owark_Captures::marks( $row->url, $row->final_url, json_decode( $row->meta, true ) );
+				if ( (int) $row->redirected !== $marks['redirected'] || (int) $row->banner !== $marks['banner'] ) {
+					++$report['captures'];
+					if ( ! $dry_run ) {
+						$wpdb->update( Owark_Captures::table(), $marks, array( 'id' => $row->id ) );
+					}
+				}
+			}
+		} while ( $rows );
+		return $report;
 	}
 
 	/**

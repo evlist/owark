@@ -16,27 +16,40 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Tools {
 
-	const PAGE     = 'owark-captures';
-	const ACTION   = 'owark_collect';
-	const PURGE    = 'owark_purge';
-	const AGAIN    = 'owark_again';
-	const PER_PAGE = 50;
+	const PAGE   = 'owark-captures';
+	const ACTION = 'owark_collect';
+	const PURGE  = 'owark_purge';
+	const AGAIN  = 'owark_again';
 
 	/**
 	 * Hooks.
 	 */
 	public static function register() {
 		add_action( 'admin_menu', array( __CLASS__, 'add_page' ) );
+		add_filter( 'set_screen_option_owark_per_page', array( __CLASS__, 'keep_per_page' ), 10, 3 );
 		add_action( 'admin_post_' . self::ACTION, array( __CLASS__, 'collect' ) );
 		add_action( 'admin_post_' . self::PURGE, array( __CLASS__, 'purge' ) );
 		add_action( 'admin_post_' . self::AGAIN, array( __CLASS__, 'again' ) );
 	}
 
 	/**
+	 * Keeps the number of lines chosen.
+	 *
+	 * @param mixed  $keep   Unused.
+	 * @param string $option Name.
+	 * @param mixed  $value  Chosen.
+	 * @return int
+	 */
+	public static function keep_per_page( $keep, $option, $value ) {
+		return max( 1, min( 200, (int) $value ) );
+	}
+
+	/**
 	 * The entry of the menu.
 	 */
 	public static function add_page() {
-		add_management_page( __( 'owark captures', 'owark' ), 'owark', 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
+		$hook = add_management_page( __( 'owark captures', 'owark' ), 'owark', 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
+		add_action( 'load-' . $hook, array( __CLASS__, 'load' ) );
 	}
 
 	/**
@@ -74,8 +87,8 @@ class Owark_Tools {
 		}
 		check_admin_referer( self::AGAIN );
 		$asked = Owark_Queue::capture_again(
-			(int) filter_input( INPUT_POST, 'link_id', FILTER_VALIDATE_INT ),
-			(int) filter_input( INPUT_POST, 'post_id', FILTER_VALIDATE_INT )
+			(int) filter_input( INPUT_GET, 'link_id', FILTER_VALIDATE_INT ),
+			(int) filter_input( INPUT_GET, 'post_id', FILTER_VALIDATE_INT )
 		);
 		// Back to the same filter and page of the list.
 		$back = wp_get_referer();
@@ -85,59 +98,49 @@ class Owark_Tools {
 	}
 
 	/**
-	 * Names of the states.
-	 *
-	 * @return array State => label.
+	 * Before the page is sent: the screen option and the grouped action.
 	 */
-	private static function labels() {
-		return array(
-			'pending'  => __( 'Waiting', 'owark' ),
-			'archived' => __( 'Copied', 'owark' ),
-			'refused'  => __( 'Refused', 'owark' ),
-			'failed'   => __( 'Failed', 'owark' ),
+	public static function load() {
+		add_screen_option(
+			'per_page',
+			array(
+				'option'  => 'owark_per_page',
+				'default' => 50,
+			)
 		);
+		require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+		require_once __DIR__ . '/class-owark-list-table.php';
+		// The table is named here so that its columns are known to the screen.
+		$table  = new Owark_List_Table();
+		$action = $table->current_action();
+		if ( ! filter_input( INPUT_GET, '_wpnonce' ) ) {
+			return;
+		}
+		$back = remove_query_arg( array( '_wpnonce', '_wp_http_referer', 'action', 'action2', 'line', 'filter_action', 'bulk_action', 'asked', 'purged' ) );
+		if ( 'again' === $action && current_user_can( 'manage_options' ) ) {
+			check_admin_referer( 'bulk-owark-lines' );
+			$lines = filter_input( INPUT_GET, 'line', FILTER_DEFAULT, FILTER_REQUIRE_ARRAY );
+			$back  = add_query_arg( 'asked', self::again_all( (array) $lines ), $back );
+		}
+		// A clean address, without the fields of the form.
+		wp_safe_redirect( $back );
+		exit;
 	}
 
 	/**
-	 * What came of the last attempt.
+	 * Asks again for several lines.
 	 *
-	 * @param object $row Line of the listing.
-	 * @return string HTML.
+	 * @param array $lines Each "link:article".
+	 * @return int How many were asked.
 	 */
-	private static function result( $row ) {
-		if ( ! $row->capture_id ) {
-			return esc_html__( 'Not tried yet', 'owark' );
-		}
-		$lines = array( esc_html( mysql2date( 'Y-m-d H:i', $row->captured ) ) . ( $row->http_status ? ' · HTTP ' . (int) $row->http_status : '' ) );
-		// A redirection may mean the page is gone.
-		if ( '' !== (string) $row->final_url && untrailingslashit( $row->final_url ) !== untrailingslashit( $row->url ) ) {
-			$lines[] = '<strong>' . esc_html__( 'Arrived at:', 'owark' ) . '</strong> <a href="' . esc_url( $row->final_url ) . '" target="_blank" rel="noopener noreferrer" style="word-break:break-all">' . esc_html( $row->final_url ) . '</a>';
-		}
-		if ( $row->file ) {
-			$lines[] = '<a href="' . esc_url( Owark_Viewer::address( $row->capture_id ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'See the copy', 'owark' ) . '</a>';
-		} else {
-			$previous = Owark_Captures::copy_of( $row->link_id );
-			if ( $previous ) {
-				$lines[] = '<a href="' . esc_url( Owark_Viewer::address( $previous ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'See an earlier copy of this link', 'owark' ) . '</a>';
+	public static function again_all( array $lines ) {
+		$asked = 0;
+		foreach ( $lines as $line ) {
+			if ( is_string( $line ) && preg_match( '/^(\d+):(\d+)$/', $line, $ids ) ) {
+				$asked += (int) Owark_Queue::capture_again( (int) $ids[1], (int) $ids[2] );
 			}
 		}
-		$meta    = json_decode( (string) $row->meta, true );
-		$refusal = is_array( $meta['refusal'] ?? null ) ? $meta['refusal'] : array();
-		if ( $refusal ) {
-			$lines[] = esc_html( $row->code . ': ' . ( $refusal['reason'] ?? '' ) );
-			// All the service told, for who wants to understand.
-			$lines[] = '<details><summary>' . esc_html__( 'Details', 'owark' ) . '</summary><pre style="white-space:pre-wrap">'
-				. esc_html( wp_json_encode( $refusal, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) . '</pre></details>';
-		} elseif ( '' !== (string) $row->error ) {
-			$lines[] = esc_html( $row->error );
-		}
-		if ( 'pending' === $row->state && Owark_Queue::ASKED === $row->next_try ) {
-			$lines[] = '<em>' . esc_html__( 'Asked again: at the next run', 'owark' ) . '</em>';
-		} elseif ( 'pending' === $row->state && $row->next_try ) {
-			/* translators: %s: date and time, UTC. */
-			$lines[] = esc_html( sprintf( __( 'Again after %s (UTC)', 'owark' ), mysql2date( 'Y-m-d H:i', $row->next_try ) ) );
-		}
-		return implode( '<br>', $lines );
+		return $asked;
 	}
 
 	/**
@@ -147,21 +150,23 @@ class Owark_Tools {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$labels = self::labels();
-		$states = Owark_Queue::states();
-		$state  = (string) filter_input( INPUT_GET, 'state' );
-		$state  = isset( $labels[ $state ] ) ? $state : '';
-		$paged  = max( 1, (int) filter_input( INPUT_GET, 'paged', FILTER_VALIDATE_INT ) );
-		$total  = $state ? ( $states[ $state ] ?? 0 ) : array_sum( $states );
-		$rows   = Owark_Queue::listing( $state, self::PER_PAGE, ( $paged - 1 ) * self::PER_PAGE );
-		$base   = admin_url( 'tools.php?page=' . self::PAGE );
+		require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+		require_once __DIR__ . '/class-owark-list-table.php';
+		$table = new Owark_List_Table();
+		$table->prepare_items();
 		$run    = Owark_Collection::progress();
 		$purged = (string) filter_input( INPUT_GET, 'purged' );
+		$asked  = (int) filter_input( INPUT_GET, 'asked', FILTER_VALIDATE_INT );
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'owark captures', 'owark' ); ?></h1>
-			<?php if ( '1' === filter_input( INPUT_GET, 'asked' ) ) : ?>
-				<div class="notice notice-success inline"><p><?php esc_html_e( 'The page will be captured again at the next run.', 'owark' ); ?></p></div>
+			<?php if ( $asked > 0 ) : ?>
+				<div class="notice notice-success inline"><p>
+					<?php
+					/* translators: %d: pages asked. */
+					echo esc_html( sprintf( _n( '%d page will be captured again at the next run.', '%d pages will be captured again, at the next runs.', $asked, 'owark' ), $asked ) );
+					?>
+				</p></div>
 			<?php endif; ?>
 			<?php if ( ctype_digit( $purged ) ) : ?>
 				<div class="notice notice-success inline"><p>
@@ -191,73 +196,24 @@ class Owark_Tools {
 				}
 				?>
 			</form>
-			<ul class="subsubsub">
-				<li><a href="<?php echo esc_url( $base ); ?>" <?php echo '' === $state ? 'class="current"' : ''; ?>><?php esc_html_e( 'All', 'owark' ); ?> <span class="count">(<?php echo (int) array_sum( $states ); ?>)</span></a></li>
-				<?php foreach ( $labels as $key => $label ) : ?>
-					<li>| <a href="<?php echo esc_url( add_query_arg( 'state', $key, $base ) ); ?>" <?php echo $key === $state ? 'class="current"' : ''; ?>><?php echo esc_html( $label ); ?> <span class="count">(<?php echo (int) ( $states[ $key ] ?? 0 ); ?>)</span></a></li>
-				<?php endforeach; ?>
-			</ul>
-			<table class="widefat striped">
-				<thead>
-					<tr>
-						<th><?php esc_html_e( 'Link', 'owark' ); ?></th>
-						<th><?php esc_html_e( 'Article', 'owark' ); ?></th>
-						<th><?php esc_html_e( 'State', 'owark' ); ?></th>
-						<th><?php esc_html_e( 'Last capture', 'owark' ); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php if ( ! $rows ) : ?>
-						<tr><td colspan="4"><?php esc_html_e( 'Nothing here.', 'owark' ); ?></td></tr>
+			<style>
+				.owark-lines .column-link { width: 34%; }
+				.owark-lines .column-article { width: 22%; }
+				.owark-lines .column-http, .owark-lines .column-size { width: 6%; }
+			</style>
+			<?php $table->views(); ?>
+			<form method="get">
+				<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE ); ?>">
+				<?php foreach ( array( 'state', 'orderby', 'order' ) as $kept ) : ?>
+					<?php if ( filter_input( INPUT_GET, $kept ) ) : ?>
+						<input type="hidden" name="<?php echo esc_attr( $kept ); ?>" value="<?php echo esc_attr( filter_input( INPUT_GET, $kept ) ); ?>">
 					<?php endif; ?>
-					<?php foreach ( $rows as $row ) : ?>
-						<tr>
-							<td style="word-break:break-all"><a href="<?php echo esc_url( $row->url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $row->url ); ?></a></td>
-							<td>
-								<?php
-								$title = get_the_title( $row->post_id );
-								$edit  = get_edit_post_link( $row->post_id );
-								if ( $edit ) {
-									echo '<a href="' . esc_url( $edit ) . '">' . esc_html( '' === $title ? '#' . $row->post_id : $title ) . '</a><br>' . esc_html( get_the_date( 'Y-m-d', $row->post_id ) );
-								} else {
-									esc_html_e( 'Deleted article', 'owark' );
-								}
-								?>
-							</td>
-							<td>
-								<?php echo esc_html( $labels[ $row->state ] ?? $row->state ); ?>
-								<?php if ( Owark_Queue::ORIGIN_BACKFILL === $row->origin ) : ?>
-									<br><small><?php esc_html_e( 'collected afterwards', 'owark' ); ?></small>
-								<?php endif; ?>
-							</td>
-							<td>
-								<?php echo wp_kses_post( self::result( $row ) ); ?>
-								<?php if ( $row->capture_id && Owark_Queue::ASKED !== $row->next_try ) : ?>
-									<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:4px">
-										<input type="hidden" name="action" value="<?php echo esc_attr( self::AGAIN ); ?>">
-										<input type="hidden" name="link_id" value="<?php echo (int) $row->link_id; ?>">
-										<input type="hidden" name="post_id" value="<?php echo (int) $row->post_id; ?>">
-										<?php wp_nonce_field( self::AGAIN ); ?>
-										<button type="submit" class="button button-small"><?php esc_html_e( 'Capture again', 'owark' ); ?></button>
-									</form>
-								<?php endif; ?>
-							</td>
-						</tr>
-					<?php endforeach; ?>
-				</tbody>
-			</table>
-			<?php
-			echo wp_kses_post(
-				(string) paginate_links(
-					array(
-						'base'    => add_query_arg( 'paged', '%#%' ),
-						'format'  => '',
-						'current' => $paged,
-						'total'   => max( 1, (int) ceil( $total / self::PER_PAGE ) ),
-					)
-				)
-			);
-			?>
+				<?php endforeach; ?>
+				<?php
+				$table->search_box( __( 'Search', 'owark' ), 'owark' );
+				$table->display();
+				?>
+			</form>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:3em"
 				onsubmit="return confirm( <?php echo esc_attr( wp_json_encode( __( 'Erase ALL the copies and the history of the captures? This cannot be undone. The links stay, and will be captured again.', 'owark' ) ) ); ?> )">
 				<input type="hidden" name="action" value="<?php echo esc_attr( self::PURGE ); ?>">

@@ -22,6 +22,8 @@ A slice is documented here before it is coded.
 | [011](011-display.md) | How the readers see the copies | 010 | to be written |
 | [012](012-broken-links.md) | Finding the broken links | 010, 011 | to be written |
 | [013](013-cookie-banners-and-purge.md) | Cookie banners refused; captures erased | 003, 010 | coded, tried on a throwaway WordPress |
+| [014](014-checking-the-archives.md) | Checking the archives: a sortable table, filters, grouped capture | 010, 013 | coded, tried on a throwaway WordPress |
+| [015](015-managing-the-links.md) | Judging the copies, managing the links | 014 | proposed |
 
 **Decided** (2026-12-28): the conversion comes after the isolated deployment, so that it runs in a secured environment. It does not complicate the container: it is an external script that uses the same mechanisms as the WordPress plugin will.
 

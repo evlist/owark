@@ -47,7 +47,7 @@ class Owark_Captures {
 		$page    = $meta['files']['page.html.gz'] ?? array();
 		$wpdb->insert(
 			self::table(),
-			array(
+			self::marks( $target->url, (string) ( $meta['final'] ?? '' ), $meta ) + array(
 				'link_id'           => $target->link_id,
 				'post_id'           => $target->post_id,
 				'captured'          => current_time( 'mysql', true ),
@@ -102,6 +102,37 @@ class Owark_Captures {
 			)
 		);
 		return $outcome;
+	}
+
+	/**
+	 * What the filters of the table look for.
+	 *
+	 * @param string     $url   Address asked.
+	 * @param string     $arrived Where it led.
+	 * @param array|null $meta  Metadata of the capture.
+	 * @return array Columns redirected (0, 1) and banner (0 none seen, 1 refused, 2 left).
+	 */
+	public static function marks( $url, $arrived, $meta ) {
+		$consent = $meta['consent'] ?? null;
+		$banner  = 0;
+		if ( is_array( $consent ) ) {
+			$banner = empty( $consent['refused'] ) ? 2 : 1;
+		}
+		return array(
+			'redirected' => (int) ( '' !== (string) $arrived && ! Owark_Links::same_page( $url, $arrived ) ),
+			'banner'     => $banner,
+		);
+	}
+
+	/**
+	 * The copies of a link.
+	 *
+	 * @param int $link_id Link.
+	 * @return object[] With id and captured, the latest first.
+	 */
+	public static function copies_of( $link_id ) {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT id, captured FROM %i WHERE link_id = %d AND file <> %s ORDER BY id DESC', self::table(), $link_id, '' ) );
 	}
 
 	/**

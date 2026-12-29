@@ -31,6 +31,7 @@ require __DIR__ . '/includes/class-owark-storage.php';
 require __DIR__ . '/includes/class-owark-runner.php';
 require __DIR__ . '/includes/class-owark-viewer.php';
 require __DIR__ . '/includes/class-owark-collection.php';
+require __DIR__ . '/includes/class-owark-listing.php';
 require __DIR__ . '/includes/class-owark-tools.php';
 
 register_activation_hook( __FILE__, array( 'Owark_Queue', 'install' ) );
