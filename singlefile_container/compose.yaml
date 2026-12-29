@@ -22,6 +22,38 @@ services:
     pids_limit: 512
     init: true
 
+  # docker compose up -d service
+  service:
+    extends:
+      service: owark
+    command: ["serve"]
+    restart: unless-stopped
+    environment:
+      # The group of the caller, www-data in the WordPress images.
+      OWARK_SOCKET_GID: ${OWARK_CALLER_GID:-33}
+    group_add:
+      - "${OWARK_CALLER_GID:-33}"
+    volumes:
+      - socket:/run/owark
+    healthcheck:
+      test: ["CMD", "node", "/app/src/cli.mjs", "health"]
+      interval: 30s
+      timeout: 10s
+
+  # For the old archives: no network, and file: allowed in them only.
+  # OWARK_ARCHIVES=/path docker compose --profile files up -d files
+  files:
+    extends:
+      service: service
+    profiles:
+      - files
+    network_mode: none
+    environment:
+      OWARK_FILE_ROOT: /archives
+    volumes:
+      - files-socket:/run/owark
+      - ${OWARK_ARCHIVES:-./archives}:/archives:ro
+
   # docker compose run --rm test
   test:
     extends:
@@ -30,3 +62,7 @@ services:
       - test
     network_mode: none
     entrypoint: ["node", "--test", "--test-concurrency=1", "/app/test/*.test.mjs"]
+
+volumes:
+  socket:
+  files-socket:

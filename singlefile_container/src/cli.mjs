@@ -2,44 +2,105 @@
 // SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// capture [--screenshot] <url>: writes a tar archive on standard output.
+// capture [--screenshot] <url>   captures and writes a tar archive on standard output
+// serve                          the service on a Unix socket
+// request [--screenshot] <url>   the same as capture, asked to the running service
+// health                         whether the running service answers
 
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { archive, outcome } from './archive.mjs';
 import { capture, DEFAULTS } from './capture.mjs';
+import { call } from './client.mjs';
+import { serve, SERVICE_DEFAULTS } from './service.mjs';
 
-const USAGE = 'usage: capture [--screenshot] <url> > result.tar';
+const USAGE = `usage: capture [--screenshot] <url> > result.tar
+       serve
+       request [--screenshot] <url> > result.tar
+       health`;
 
-function number( name, fallback ) {
-	const value = Number( process.env[ name ] || fallback );
-	if ( ! Number.isInteger( value ) || value <= 0 ) {
-		throw new Error( `${ name } must be a positive integer` );
+// 3: the site says no, which is a result and not a failure.
+const EXIT = { ok: 0, error: 1, refused: 3 };
+
+function number( name, fallback, { minimum = 1, radix = 10 } = {} ) {
+	const text = process.env[ name ];
+	if ( ! text ) {
+		return fallback;
+	}
+	const value = ( radix === 10 ? /^\d+$/ : /^[0-7]+$/ ).test( text ) ? parseInt( text, radix ) : NaN;
+	if ( ! ( value >= minimum ) ) {
+		throw new Error( `${ name } is not valid` );
 	}
 	return value;
 }
 
-let command, url, options;
-try {
-	const { values, positionals } = parseArgs( {
-		options: { screenshot: { type: 'boolean', default: false } },
-		allowPositionals: true,
-	} );
-	[ command, url ] = positionals;
-	if ( command !== 'capture' || positionals.length !== 2 ) {
-		throw new Error( USAGE );
-	}
-	options = {
-		screenshot: values.screenshot,
+function captureSettings() {
+	return {
 		fileRoot: process.env.OWARK_FILE_ROOT || '',
 		width: number( 'OWARK_WIDTH', DEFAULTS.width ),
 		height: number( 'OWARK_HEIGHT', DEFAULTS.height ),
 		timeout: number( 'OWARK_TIMEOUT', DEFAULTS.timeout ),
 		maxBytes: number( 'OWARK_MAX_BYTES', DEFAULTS.maxBytes ),
 	};
-	if ( process.stdout.isTTY ) {
+}
+
+const socket = process.env.OWARK_SOCKET || SERVICE_DEFAULTS.socket;
+
+const commands = {
+	async capture( url, screenshot ) {
+		const result = await capture( url, { ...captureSettings(), screenshot } );
+		process.stdout.write( await archive( result ) );
+		if ( result.meta.error ) {
+			console.error( result.meta.error );
+		}
+		return EXIT[ outcome( result.meta ) ];
+	},
+
+	async serve() {
+		const service = await serve( {
+			socket,
+			socketMode: number( 'OWARK_SOCKET_MODE', SERVICE_DEFAULTS.socketMode, { radix: 8 } ),
+			socketGroup: number( 'OWARK_SOCKET_GID', SERVICE_DEFAULTS.socketGroup, { minimum: 0 } ),
+			queue: number( 'OWARK_QUEUE', SERVICE_DEFAULTS.queue, { minimum: 0 } ),
+			siteDelay: number( 'OWARK_SITE_DELAY', SERVICE_DEFAULTS.siteDelay, { minimum: 0 } ),
+			capture: captureSettings(),
+		} );
+		console.error( `listening on ${ socket }` );
+		for ( const signal of [ 'SIGTERM', 'SIGINT' ] ) {
+			process.once( signal, () => service.close().then( () => process.exit( 0 ) ) );
+		}
+		return 0;
+	},
+
+	async request( url, screenshot ) {
+		const { status, headers, body } = await call( socket, 'POST', '/capture', { url, screenshot } );
+		if ( status !== 200 ) {
+			console.error( `${ status } ${ body.toString().trim() }` );
+			return 1;
+		}
+		process.stdout.write( body );
+		return EXIT[ headers[ 'owark-result' ] ] ?? 1;
+	},
+
+	async health() {
+		const { status, body } = await call( socket, 'GET', '/health' );
+		console.log( body.toString().trim() );
+		return status === 200 ? 0 : 1;
+	},
+};
+
+let command, url, screenshot;
+try {
+	const { values, positionals } = parseArgs( {
+		options: { screenshot: { type: 'boolean', default: false } },
+		allowPositionals: true,
+	} );
+	[ command, url ] = positionals;
+	screenshot = values.screenshot;
+	const wanted = { capture: 2, request: 2, serve: 1, health: 1 }[ command ];
+	if ( positionals.length !== wanted ) {
+		throw new Error( USAGE );
+	}
+	if ( wanted === 2 && process.stdout.isTTY ) {
 		throw new Error( `The result is a tar archive, redirect it.\n${ USAGE }` );
 	}
 } catch ( error ) {
@@ -47,18 +108,9 @@ try {
 	process.exit( 2 );
 }
 
-const { meta, files } = await capture( url, options );
-const directory = mkdtempSync( join( tmpdir(), 'owark-' ) );
-const names = [ 'meta.json', ...Object.keys( files ) ];
-writeFileSync( join( directory, 'meta.json' ), JSON.stringify( meta, null, '\t' ) + '\n' );
-for ( const [ name, content ] of Object.entries( files ) ) {
-	writeFileSync( join( directory, name ), content );
+try {
+	process.exitCode = await commands[ command ]( url, screenshot );
+} catch ( error ) {
+	console.error( error.message );
+	process.exitCode = 1;
 }
-const tar = spawnSync( 'tar', [ '-cf', '-', '-C', directory, ...names ], { stdio: [ 'ignore', 'inherit', 'inherit' ] } );
-rmSync( directory, { recursive: true, force: true } );
-if ( meta.error ) {
-	console.error( meta.error );
-}
-// 3: the site says no, which is a result and not a failure.
-const failed = meta.refusal ? 3 : 1;
-process.exitCode = tar.status !== 0 ? 1 : meta.error ? failed : 0;

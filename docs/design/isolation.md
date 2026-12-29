@@ -7,6 +7,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 Everything here is *proposed*; only the restrictions of the container are coded and tried on a server; **the isolation of the network is not**. The deployment on a given server (network, firewall, resolver, proxy) is decided outside this public repository.
 
+## What differs from browsing
+
+With its sandbox and up to date, the Chromium of the container resists a hostile page about as well as one used by hand. The risk comes from what surrounds it:
+
+- **Its place on the network:** with no flaw at all, a page can make it call internal addresses, and SingleFile reads for the copy resources the page itself may not read. This is what the firewall is for.
+- **Nobody watches:** it opens every link, also of an expired domain taken over or of a comment.
+- **Updates:** a browser used by hand updates itself; here the version of Chromium is that of `playwright-core` in the image. *Open:* how often to move it and rebuild.
+- **What is beside it:** an escape lands on a server that hosts sites.
+- **What becomes of the result:** the copy is shown again by a site.
+
 ## The capture container
 
 - Called over a **Unix socket** shared with each caller: it listens on no port and cannot reach its callers over a network. TCP is accepted too (**decided** 2026-12-29), later and if needed ([slice 006](../slices/006-service-tcp.md)); then this protection rests on a firewall.

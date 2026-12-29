@@ -26,6 +26,34 @@ tar -xf result.tar    # meta.json, page.html and, if asked, page.png
 
 With 1 and 3 there is no file but `meta.json`.
 
+## Service
+
+```bash
+docker compose up -d --build service
+docker compose exec -T service node /app/src/cli.mjs request 'https://example.org/page' > result.tar
+docker compose exec -T service node /app/src/cli.mjs health
+```
+
+It listens on a Unix socket, in the volume `socket`, and on no port. From the host:
+
+```bash
+sudo curl --unix-socket "$(docker volume inspect -f '{{.Mountpoint}}' singlefile_container_socket)/owark.sock" \
+    -d '{"url":"https://example.org/page","screenshot":false}' -D headers.txt http://owark/capture > result.tar
+```
+
+- `POST /capture` answers 200 with the archive, also for a failure or a refusal: the header `Owark-Result` is `ok`, `error` or `refused`. 400, 405 and 413 are wrong requests; 503 with `Retry-After` means the queue is full.
+- `GET /health` tells whether a capture is running and how many wait.
+- One capture at a time; a caller that goes away cancels its own.
+- A caller mounts the volume (read-only is enough) and belongs to the group `OWARK_CALLER_GID` (33, `www-data`). `sh test/socket-access.sh` checks who may call.
+- Old archives: a second instance without network, the only one allowed to read `file:` URLs, with its own socket: `OWARK_ARCHIVES=/path docker compose --profile files up -d files`.
+
+| Setting of the service | Default | Meaning |
+|---|---|---|
+| `OWARK_SOCKET` | `/run/owark/owark.sock` | Path of the socket. |
+| `OWARK_SOCKET_MODE`, `OWARK_SOCKET_GID` | 660, none | Rights on the socket. |
+| `OWARK_QUEUE` | 10 | How many captures may wait. |
+| `OWARK_SITE_DELAY` | 10000 | Milliseconds between two captures on one site. |
+
 ## Refusals
 
 The command announces itself as `owark/1.9 (+https://github.com/evlist/owark)` and keeps no copy of a page its site does not want archived: `robots.txt`, `noarchive`, 401, 403, 429 ([slice 002](../docs/slices/002-refusals.md)). A site can forbid it by the name `owark`.

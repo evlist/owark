@@ -20,6 +20,8 @@ export const DEFAULTS = {
 	height: 900,
 	timeout: 90_000,
 	maxBytes: 50 * 1024 * 1024,
+	// An AbortSignal stopping the capture.
+	signal: null,
 };
 
 const [ major, minor ] = version.split( '.' );
@@ -206,7 +208,10 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 	};
 	let files = {};
 	let browser, timer;
+	const abort = () => browser?.close().catch( () => {} );
+	settings.signal?.addEventListener( 'abort', abort, { once: true } );
 	try {
+		settings.signal?.throwIfAborted();
 		const target = await checkAddress( requested, settings.fileRoot );
 		browser = await chromium.launch( {
 			chromiumSandbox: true,
@@ -218,6 +223,7 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 			],
 		} );
 		meta.versions.chromium = browser.version();
+		settings.signal?.throwIfAborted();
 		const expired = new Promise( ( resolve, reject ) => {
 			timer = setTimeout( () => reject( new Error( `not finished after ${ settings.timeout } ms` ) ), settings.timeout );
 		} );
@@ -226,10 +232,13 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 			meta.files[ name ] = { size: content.length, sha256: createHash( 'sha256' ).update( content ).digest( 'hex' ) };
 		}
 	} catch ( error ) {
-		meta.error = error.message.split( '\n' )[ 0 ];
+		// Stopping closes the browser, whose own complaint says nothing.
+		const cause = settings.signal?.aborted ? settings.signal.reason : error;
+		meta.error = cause.message.split( '\n' )[ 0 ];
 		meta.refusal = error.refusal ?? null;
 	} finally {
 		clearTimeout( timer );
+		settings.signal?.removeEventListener( 'abort', abort );
 		await browser?.close();
 	}
 	return { meta, files };

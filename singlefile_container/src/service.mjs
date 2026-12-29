@@ -1,0 +1,165 @@
+// SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// HTTP on a Unix socket: POST /capture and GET /health. No port is opened.
+
+import { chmod, chown, lstat, unlink } from 'node:fs/promises';
+import { createConnection } from 'node:net';
+import { createServer } from 'node:http';
+import { archive, outcome } from './archive.mjs';
+import { capture as realCapture } from './capture.mjs';
+import { createQueue, QueueFull } from './queue.mjs';
+
+const MAX_BODY = 16 * 1024;
+const BUSY_RETRY_SECONDS = 60;
+
+export const SERVICE_DEFAULTS = {
+	socket: '/run/owark/owark.sock',
+	socketMode: 0o660,
+	socketGroup: null,
+	queue: 10,
+	siteDelay: 10_000,
+};
+
+class HttpError extends Error {
+	constructor( status, message, headers = {} ) {
+		super( message );
+		this.status = status;
+		this.headers = headers;
+	}
+}
+
+function send( response, status, body, headers = {} ) {
+	response.writeHead( status, { 'Content-Type': 'application/json', ...headers } );
+	response.end( JSON.stringify( body ) + '\n' );
+}
+
+async function readRequest( request ) {
+	const chunks = [];
+	let size = 0;
+	for await ( const chunk of request ) {
+		size += chunk.length;
+		// The rest is read and dropped, so that the answer reaches the caller.
+		if ( size <= MAX_BODY ) {
+			chunks.push( chunk );
+		}
+	}
+	if ( size > MAX_BODY ) {
+		throw new HttpError( 413, 'the request is too large' );
+	}
+	let body;
+	try {
+		body = JSON.parse( Buffer.concat( chunks ).toString( 'utf8' ) );
+	} catch {
+		throw new HttpError( 400, 'the body is not JSON' );
+	}
+	const { url, screenshot = false, ...others } = body ?? {};
+	if ( typeof url !== 'string' || ! URL.canParse( url ) ) {
+		throw new HttpError( 400, 'url must be an address' );
+	}
+	if ( typeof screenshot !== 'boolean' ) {
+		throw new HttpError( 400, 'screenshot must be true or false' );
+	}
+	if ( Object.keys( others ).length ) {
+		throw new HttpError( 400, `unknown field: ${ Object.keys( others )[ 0 ] }` );
+	}
+	return { url, screenshot };
+}
+
+/** Removes a socket left by a service that was killed, and nothing else. */
+async function removeStaleSocket( path ) {
+	const found = await lstat( path ).catch( () => null );
+	if ( ! found ) {
+		return;
+	}
+	if ( ! found.isSocket() ) {
+		throw new Error( `${ path } exists and is not a socket` );
+	}
+	const answered = await new Promise( ( resolve ) => {
+		const client = createConnection( path );
+		client.on( 'connect', () => resolve( true ) );
+		client.on( 'error', () => resolve( false ) );
+		client.on( 'close', () => client.destroy() );
+		client.on( 'connect', () => client.end() );
+	} );
+	if ( answered ) {
+		throw new Error( `another service listens on ${ path }` );
+	}
+	await unlink( path );
+}
+
+/**
+ * Starts the service.
+ *
+ * @param {object}   options See SERVICE_DEFAULTS, plus `capture`: the options of a capture.
+ * @param {Function} capture Replaced by the tests.
+ * @returns {Promise<{close: Function}>} Closing also stops the capture under way.
+ */
+export async function serve( options = {}, capture = realCapture ) {
+	const settings = { ...SERVICE_DEFAULTS, ...options };
+	const queue = createQueue( { length: settings.queue, siteDelay: settings.siteDelay } );
+	const stop = new AbortController();
+
+	async function answer( request, response ) {
+		if ( request.method === 'GET' && request.url === '/health' ) {
+			return send( response, 200, { status: 'ok', ...queue.state() } );
+		}
+		if ( request.url !== '/capture' ) {
+			throw new HttpError( 404, 'not found' );
+		}
+		if ( request.method !== 'POST' ) {
+			throw new HttpError( 405, 'use POST', { Allow: 'POST' } );
+		}
+		const gone = new AbortController();
+		response.on( 'close', () => response.writableFinished || gone.abort( new Error( 'the caller went away' ) ) );
+		const { url, screenshot } = await readRequest( request );
+		const { protocol, hostname } = new URL( url );
+		const signal = AbortSignal.any( [ gone.signal, stop.signal ] );
+		const site = protocol === 'file:' ? null : hostname;
+		const result = await queue.add( site, signal, () => capture( url, { ...settings.capture, screenshot, signal } ) );
+		const body = await archive( result );
+		response.writeHead( 200, {
+			'Content-Type': 'application/x-tar',
+			'Content-Length': body.length,
+			'Owark-Result': outcome( result.meta ),
+		} );
+		response.end( body );
+	}
+
+	const server = createServer( ( request, response ) => {
+		answer( request, response ).catch( ( error ) => {
+			if ( response.destroyed || response.headersSent ) {
+				return response.destroy();
+			}
+			if ( error instanceof QueueFull ) {
+				return send( response, 503, { error: error.message }, { 'Retry-After': String( BUSY_RETRY_SECONDS ) } );
+			}
+			if ( error instanceof HttpError ) {
+				return send( response, error.status, { error: error.message }, error.headers );
+			}
+			console.error( error );
+			send( response, 500, { error: 'internal error' } );
+		} );
+	} );
+
+	await removeStaleSocket( settings.socket );
+	await new Promise( ( resolve, reject ) => {
+		server.once( 'error', reject );
+		server.listen( settings.socket, resolve );
+	} );
+	// Who may call is told by the rights on the file.
+	if ( settings.socketGroup !== null ) {
+		await chown( settings.socket, -1, settings.socketGroup );
+	}
+	await chmod( settings.socket, settings.socketMode );
+
+	return {
+		close() {
+			stop.abort( new Error( 'the service stops' ) );
+			return new Promise( ( resolve ) => {
+				server.close( resolve );
+				server.closeIdleConnections();
+			} );
+		},
+	};
+}

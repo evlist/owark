@@ -10,6 +10,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev \
 	&& npx playwright-core install --with-deps --only-shell chromium \
 	&& rm -rf /var/lib/apt/lists/* /root/.npm
+# Where the socket of the service is, usually a volume.
+RUN mkdir -p /run/owark && chown node:node /run/owark && chmod 755 /run/owark
 COPY src ./src
 COPY test ./test
 

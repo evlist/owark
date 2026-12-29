@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 ## Current state
 
-The **capture command** exists and respects refusals (slices 001 and 002, [`../singlefile_container/`](../singlefile_container/README.md)); it has been tried on a server, and its network is not isolated. The rest is not coded. The design is in [`design/`](design/README.md), the planned work in [`slices/`](slices/README.md).
+The **capture command** and the **service on a Unix socket** exist and respect refusals (slices 001 to 003, [`../singlefile_container/`](../singlefile_container/README.md)); it has been tried on a server, and its network is not isolated. The rest is not coded. The design is in [`design/`](design/README.md), the planned work in [`slices/`](slices/README.md).
 
 ## Parts
 
