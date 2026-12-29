@@ -9,7 +9,7 @@ Everything here is *proposed*; only the restrictions of the container are coded 
 
 ## What differs from browsing
 
-With its sandbox and up to date, the Chromium of the container resists a hostile page almost as well as one used by hand; **one protection less**, the isolation of sites ([slice 007](../slices/007-chromium-updates.md)). The rest of the risk comes from what surrounds it:
+With its sandbox and up to date, the Chromium of the container resists a hostile page about as well as one used by hand. The risk comes from what surrounds it:
 
 - **Its place on the network:** with no flaw at all, a page can make it call internal addresses, and SingleFile reads for the copy resources the page itself may not read. This is what the firewall is for.
 - **Nobody watches:** it opens every link, also of an expired domain taken over or of a comment.

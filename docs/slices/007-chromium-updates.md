@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 007: the container updates its Chromium
 
-State: **coded on 2026-12-29; 64 tests pass** and a real update was tried in a development session. Not tried on a server. Depends on: 003.
+State: **coded on 2026-12-29; 64 tests pass** and a real update was tried in a development session. Tests run on a server; the update not tried there. Depends on: 003.
 
 ## Goal
 
@@ -41,17 +41,15 @@ The instance for the old archives has no network and cannot update: rebuild the 
 
 - An image built with `156.0.8078.79` found `156.0.8078.159`, froze, updated, passed the tests and opened, in about a minute, with the capabilities of the Compose file; the service then ran as uid 1000 with no capability.
 - Without any network it opens after the tests, about a minute, with `checkError`.
+- On a server (lorelei, reported by Eric): the image builds and the 64 tests of the commit before the isolation was kept pass.
 - *Not tried:* a failed update or failed tests in a real container (the states are tested with fakes), the hourly check over time.
 
 ## Frames of other sites
 
-The Chromium of Debian runs each site in a process of its own, where our driver does not install SingleFile: the frames of other sites were missing from the copy. It is launched with `--disable-site-isolation-trials`, which gives the behaviour of the previous browser (*proposed*). A page exploiting a flaw of Chromium could then read what the other sites of that one page sent: each capture has its own browser, without cookie nor account.
+The Chromium of Debian runs each site in a process of its own, and **keeps doing so** (**decided** 2026-12-29). Our driver reaches the frames of other sites through a CDP session of their own, opened just before the collection.
+
+*Seen while trying it, not addressed:* one frame that never ends loading, or that loops, makes the whole capture fail, with or without the isolation.
 
 ## Open
 
-- Keeping the isolation, by teaching the driver to reach the processes of the frames (not tried).
 - Only Chromium and what its new version requires are updated. The other packages wait for a rebuild of the image.
-
-## Tests
-
-The supervisor and the frozen service, without network. A real update in a container: an image built with the older Chromium of Debian updates to the fix.

@@ -167,7 +167,7 @@ async function visit( browser, target, settings, meta, inspect ) {
 	await settle( page );
 	await inspect?.( page );
 
-	const data = await collect();
+	const data = await collect( page );
 	meta.title = data.title;
 	const files = { 'page.html': Buffer.from( data.content ) };
 	if ( settings.screenshot ) {
@@ -221,9 +221,6 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 			args: [
 				// Also for what is read outside of the page, which the context does not cover.
 				`--user-agent=${ USER_AGENT }`,
-				// SingleFile is not installed in a frame running in another process.
-				// Little is lost: one page per browser, with no cookie nor account.
-				'--disable-site-isolation-trials',
 				// Without this one the style sheets of a local page are lost.
 				...( target.startsWith( 'file:' ) ? [ '--allow-file-access-from-files' ] : [] ),
 			],
