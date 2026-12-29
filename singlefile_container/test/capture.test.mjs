@@ -11,7 +11,7 @@ import { after, before, describe, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
-import { capture } from '../src/capture.mjs';
+import { capture, USER_AGENT } from '../src/capture.mjs';
 
 /** A PNG of the given width, to tell the images apart once they are in the copy. */
 function png( width ) {
@@ -36,6 +36,7 @@ function png( width ) {
 }
 
 let server, base, other;
+const agents = [];
 
 const pages = () => ( {
 	'/': [ 'text/html; charset=utf-8', `<!doctype html><title>Main</title>
@@ -64,6 +65,7 @@ const pages = () => ( {
 
 before( async () => {
 	server = createServer( ( request, response ) => {
+		agents.push( [ request.url, request.headers[ 'user-agent' ] ] );
 		const found = pages()[ request.url ];
 		// A header sent twice, as many real servers do.
 		response.setHeader( 'X-Twice', [ 'a', 'b' ] );
@@ -151,6 +153,11 @@ describe( 'a page of the web', () => {
 		assert.match( html, /OTHER-SITE-FRAME/ );
 	} );
 
+	test( 'says who asks for every resource', () => {
+		assert.ok( [ '/style.css', '/other-frame' ].every( ( url ) => agents.some( ( [ seen ] ) => seen === url ) ) );
+		assert.deepEqual( agents.filter( ( [ , agent ] ) => agent !== USER_AGENT ).map( ( [ url ] ) => url ), [] );
+	} );
+
 	test( 'loads nothing once saved', () => {
 		assert.deepEqual( copy.requests, [] );
 	} );
@@ -188,7 +195,7 @@ test( 'a missing page gives no copy', async () => {
 
 test( 'an unreachable address is told', async () => {
 	const { meta } = await capture( 'http://127.0.0.1:1/' );
-	assert.match( meta.error, /ERR_/ );
+	assert.match( meta.error, /robots\.txt cannot be read: .*ECONNREFUSED/ );
 } );
 
 test( 'a copy that is too large is not returned', async () => {

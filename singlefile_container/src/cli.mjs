@@ -59,4 +59,6 @@ rmSync( directory, { recursive: true, force: true } );
 if ( meta.error ) {
 	console.error( meta.error );
 }
-process.exitCode = tar.status !== 0 || meta.error ? 1 : 0;
+// 3: the site says no, which is a result and not a failure.
+const failed = meta.refusal ? 3 : 1;
+process.exitCode = tar.status !== 0 ? 1 : meta.error ? failed : 0;

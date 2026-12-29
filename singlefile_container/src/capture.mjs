@@ -8,6 +8,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
+import { checkAnswer, checkPage, PRODUCT, robotsChecker } from './refusal.mjs';
 import { install, singleFileVersion } from './singlefile.mjs';
 
 const { version } = JSON.parse( await readFile( new URL( '../package.json', import.meta.url ) ) );
@@ -20,6 +21,9 @@ export const DEFAULTS = {
 	timeout: 90_000,
 	maxBytes: 50 * 1024 * 1024,
 };
+
+const [ major, minor ] = version.split( '.' );
+export const USER_AGENT = `${ PRODUCT }/${ major }.${ minor } (+https://github.com/evlist/owark)`;
 
 const IDLE_TIMEOUT = 10_000;
 const MAX_SCROLLS = 100;
@@ -62,6 +66,28 @@ function resourceFilter( target, fileRoot ) {
 	};
 }
 
+/**
+ * Holds every request of the page itself, redirections included, until robots.txt
+ * allows it. Returns a function giving what stopped one.
+ */
+async function guard( cdp, robots ) {
+	let stopped = null;
+	const { frameTree } = await cdp.send( 'Page.getFrameTree' );
+	cdp.on( 'Fetch.requestPaused', async ( { requestId, frameId, request } ) => {
+		try {
+			if ( frameId === frameTree.frame.id ) {
+				await robots( request.url );
+			}
+			await cdp.send( 'Fetch.continueRequest', { requestId } );
+		} catch ( error ) {
+			stopped ??= error;
+			await cdp.send( 'Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' } ).catch( () => {} );
+		}
+	} );
+	await cdp.send( 'Fetch.enable', { patterns: [ { resourceType: 'Document', requestStage: 'Request' } ] } );
+	return () => stopped;
+}
+
 /** Goes down the page so that what is only loaded on scroll gets loaded. */
 async function scrollThrough( page ) {
 	await page.evaluate( async ( maxScrolls ) => {
@@ -79,24 +105,51 @@ async function settle( page ) {
 }
 
 async function visit( browser, target, settings, meta, inspect ) {
+	const isFile = target.startsWith( 'file:' );
 	const context = await browser.newContext( {
 		viewport: { width: settings.width, height: settings.height },
+		userAgent: USER_AGENT,
 		acceptDownloads: false,
 	} );
 	const page = await context.newPage();
-	const collect = await install(
-		await context.newCDPSession( page ),
-		meta.requested,
-		resourceFilter( target, settings.fileRoot )
-	);
+	const cdp = await context.newCDPSession( page );
+	const collect = await install( cdp, meta.requested, resourceFilter( target, settings.fileRoot ) );
+	const stopped = isFile
+		? () => null
+		: await guard( cdp, robotsChecker( context.request, settings.timeout ) );
 
-	const response = await page.goto( target, { waitUntil: 'load', timeout: settings.timeout } );
+	// The last answer the page itself got: a script may have moved it elsewhere.
+	let answer = null;
+	page.on( 'response', ( response ) => {
+		const request = response.request();
+		if ( ! isFile && request.isNavigationRequest() && request.frame() === page.mainFrame() ) {
+			answer = response;
+		}
+	} );
+
+	async function check() {
+		if ( stopped() ) {
+			throw stopped();
+		}
+		if ( isFile ) {
+			return;
+		}
+		meta.status = answer.status();
+		checkAnswer( meta.status, await answer.headersArray() );
+		if ( meta.status >= 400 ) {
+			throw new Error( `HTTP ${ meta.status }` );
+		}
+		await checkPage( page );
+	}
+
+	try {
+		await page.goto( target, { waitUntil: 'load', timeout: settings.timeout } );
+	} catch ( error ) {
+		throw stopped() ?? error;
+	}
 	await settle( page );
 	meta.final = page.url();
-	meta.status = target.startsWith( 'file:' ) ? null : ( response?.status() ?? null );
-	if ( meta.status >= 400 ) {
-		throw new Error( `HTTP ${ meta.status }` );
-	}
+	await check();
 
 	await scrollThrough( page );
 	await settle( page );
@@ -108,6 +161,9 @@ async function visit( browser, target, settings, meta, inspect ) {
 	if ( settings.screenshot ) {
 		files[ 'page.png' ] = await page.screenshot( { fullPage: true } );
 	}
+	// Again: the page may have moved, or said no, while it was being read.
+	meta.final = page.url();
+	await check();
 	for ( const [ name, content ] of Object.entries( files ) ) {
 		if ( content.length > settings.maxBytes ) {
 			throw new Error( `${ name } is larger than ${ settings.maxBytes } bytes` );
@@ -136,6 +192,7 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 		date: new Date().toISOString(),
 		versions: { owark: version, singlefile: singleFileVersion, chromium: null },
 		files: {},
+		refusal: null,
 		error: null,
 	};
 	let files = {};
@@ -144,8 +201,12 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 		const target = await checkAddress( requested, settings.fileRoot );
 		browser = await chromium.launch( {
 			chromiumSandbox: true,
-			// Without this argument the style sheets of a local page are lost.
-			args: target.startsWith( 'file:' ) ? [ '--allow-file-access-from-files' ] : [],
+			args: [
+				// Also for what is read outside of the page, which the context does not cover.
+				`--user-agent=${ USER_AGENT }`,
+				// Without this one the style sheets of a local page are lost.
+				...( target.startsWith( 'file:' ) ? [ '--allow-file-access-from-files' ] : [] ),
+			],
 		} );
 		meta.versions.chromium = browser.version();
 		const expired = new Promise( ( resolve, reject ) => {
@@ -157,6 +218,7 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 		}
 	} catch ( error ) {
 		meta.error = error.message.split( '\n' )[ 0 ];
+		meta.refusal = error.refusal ?? null;
 	} finally {
 		clearTimeout( timer );
 		await browser?.close();

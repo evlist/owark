@@ -7,13 +7,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 **Decided** (2026-12-26): anti-robot protections are not got around. When a site forbids archiving, the prohibition is respected. A refusal is a normal result, recorded as such.
 
-*Proposed,* not tried: what counts as a refusal.
+*Proposed,* coded in [slice 002](../slices/002-refusals.md): what counts as a refusal.
 
 | Signal | What the tool does |
 |---|---|
 | `robots.txt` disallows the page | does not request it |
 | `noarchive`, in the page or in the `X-Robots-Tag` header | keeps no copy |
-| 401, 403 or 429, a CAPTCHA, a verification page | gives up; after a 429 it may retry later, after the delay asked for |
+| 401, 403 or 429, a recognised verification page | gives up; after a 429 it may retry later, after the delay asked for |
 
 Also: an honest `User-Agent` of its own, with an address that explains it; no disguise as an ordinary browser and no stealth module; requests to one site spaced out.
 

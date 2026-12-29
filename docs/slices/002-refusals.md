@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 002: respecting refusals
 
-State: **being coded.** Depends on: 001. The rule is **decided** ([`../design/refusal.md`](../design/refusal.md)); the choices below are *proposed*.
+State: **coded on 2026-12-29; the 40 tests pass** in the restricted container. Not tried on a server. Depends on: 001. The rule is **decided** ([`../design/refusal.md`](../design/refusal.md)); the choices below are *proposed*.
 
 ## Identity
 
@@ -36,3 +36,8 @@ A refusal is a normal result: `meta.json` has a `refusal` (reason, detail, `retr
 ## Tests
 
 On local pages: each signal of the table, rules of `robots.txt`, a redirection to a forbidden address (which must not be requested), and the `User-Agent` of every request.
+
+## Seen while coding
+
+- What SingleFile reads outside of the page did not carry the identity set on the page: it is now also set when Chromium is launched.
+- On a real site, from the development session: an address of `fr.wikipedia.org` forbidden by its `robots.txt` was not requested (exit code 3).

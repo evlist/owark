@@ -15,9 +15,22 @@ docker compose run --rm -T owark capture --screenshot 'https://example.org/page'
 tar -xf result.tar    # meta.json, page.html and, if asked, page.png
 ```
 
-`-T` is needed: without it Compose may attach a terminal, which spoils the archive. The exit code is 1 when the capture failed; `meta.json` then tells why and there is no other file. It is 2 for a wrong call.
+`-T` is needed: without it Compose may attach a terminal, which spoils the archive.
 
-**The network is not isolated yet** (slice 003): the container reaches whatever the host's default Docker network reaches, internal addresses included. Capture only addresses you trust, and pages one may archive: refusals are not honoured yet (slice 002).
+| Exit code | Meaning |
+|---|---|
+| 0 | captured |
+| 1 | failed: `error` of `meta.json` tells why |
+| 2 | wrong call |
+| 3 | the site refuses: `refusal` of `meta.json` gives the reason and, if asked, the delay (`retryAfter`) |
+
+With 1 and 3 there is no file but `meta.json`.
+
+## Refusals
+
+The command announces itself as `owark/1.9 (+https://github.com/evlist/owark)` and keeps no copy of a page its site does not want archived: `robots.txt`, `noarchive`, 401, 403, 429 ([slice 002](../docs/slices/002-refusals.md)). A site can forbid it by the name `owark`.
+
+**The network is not isolated yet** (slice 003): the container reaches whatever the host's default Docker network reaches, internal addresses included. Capture only addresses you trust.
 
 ## Settings (environment variables)
 
