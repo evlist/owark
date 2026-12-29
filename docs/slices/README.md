@@ -18,7 +18,9 @@ A slice is documented here before it is coded.
 | [007](007-chromium-updates.md) | The container updates its Chromium | 003 | coded, tried on a server; no real update there yet |
 | [008](008-wordpress-links.md) | The WordPress plugin collects the links; settings | 003 | coded, tried on a throwaway WordPress |
 | [009](009-wordpress-copies.md) | Captures, storage and display of the copies | 008, 004 | coded, tried on a throwaway WordPress |
-| [010](010-wordpress-administration.md) | Administration of the copies and refusals | 009 | written, to be validated |
+| [010](010-wordpress-administration.md) | One copy for each article; a page to follow the collection | 009 | coded, tried on a throwaway WordPress |
+| [011](011-display.md) | How the readers see the copies | 010 | to be written |
+| [012](012-broken-links.md) | Finding the broken links | 010, 011 | to be written |
 
 **Decided** (2026-12-28): the conversion comes after the isolated deployment, so that it runs in a secured environment. It does not complicate the container: it is an external script that uses the same mechanisms as the WordPress plugin will.
 

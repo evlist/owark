@@ -89,11 +89,17 @@ class Owark_Runner {
 			return $report;
 		}
 		$excluded = Owark_Settings::get()['excluded'];
-		foreach ( Owark_Queue::due( $limit ) as $link ) {
+		// One at a time: a capture may serve other targets.
+		for ( $done = 0; $done < $limit; $done++ ) {
+			$due = Owark_Queue::due( 1 );
+			if ( ! $due ) {
+				break;
+			}
+			$link = $due[0];
 			// What was excluded since it was collected.
 			if ( null === Owark_Links::accept( $link->url, $excluded ) ) {
 				++$report['skipped'];
-				Owark_Queue::set_state( $link->id, Owark_Queue::STATE_PENDING, (int) $link->attempts, gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ) );
+				Owark_Queue::update_target( $link->link_id, $link->post_id, array( 'next_try' => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ) ) );
 				continue;
 			}
 			$result = Owark_Service::capture( $link->url );

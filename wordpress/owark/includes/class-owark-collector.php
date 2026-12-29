@@ -164,70 +164,85 @@ class Owark_Collector {
 	 * @return array Counts: 'posts', 'comments', 'added', 'removed', 'new'.
 	 */
 	public static function collect_all( $dry_run = false ) {
-		$settings = Owark_Settings::get();
-		$report   = array(
+		$report = array(
 			'posts'    => 0,
 			'comments' => 0,
 			'added'    => 0,
 			'removed'  => 0,
 			'new'      => 0,
 		);
-		$new      = array();
-
-		// Those to read, and those with a record that may no longer hold.
-		$posts = Owark_Queue::recorded_ids( Owark_Queue::TYPE_POST );
-		if ( $settings['post_types'] ) {
-			$posts = array_merge(
-				$posts,
-				get_posts(
-					array(
-						'post_type'        => $settings['post_types'],
-						'post_status'      => 'publish',
-						'fields'           => 'ids',
-						'numberposts'      => -1,
-						'suppress_filters' => true,
-					)
-				)
-			);
-		}
-		$comments = Owark_Queue::recorded_ids( Owark_Queue::TYPE_COMMENT );
-		if ( $settings['comments'] ) {
-			$comments = array_merge(
-				$comments,
-				get_comments(
-					array(
-						'status' => 'approve',
-						'fields' => 'ids',
-					)
-				)
-			);
-		}
-
-		$work = array(
-			'posts'    => array( Owark_Queue::TYPE_POST, array_unique( array_map( 'intval', $posts ) ), 'urls_of_post' ),
-			'comments' => array( Owark_Queue::TYPE_COMMENT, array_unique( array_map( 'intval', $comments ) ), 'urls_of_comment' ),
-		);
-		foreach ( $work as $key => list( $type, $ids, $urls_of ) ) {
-			foreach ( array_chunk( $ids, self::BATCH ) as $batch ) {
-				foreach ( $batch as $id ) {
-					$urls = self::$urls_of( $id );
-					foreach ( $urls as $url ) {
-						if ( ! isset( $new[ $url ] ) && ! Owark_Queue::has( $url ) ) {
-							$new[ $url ] = true;
-						}
+		$new    = array();
+		foreach ( array_chunk( self::contents(), self::BATCH ) as $batch ) {
+			foreach ( $batch as list( $type, $id ) ) {
+				$urls = self::urls_of( $type, $id );
+				foreach ( $urls as $url ) {
+					if ( ! isset( $new[ $url ] ) && ! Owark_Queue::has( $url ) ) {
+						$new[ $url ] = true;
 					}
-					$changes = Owark_Queue::sync( $type, $id, $urls, $dry_run );
-					++$report[ $key ];
-					$report['added']   += count( $changes['added'] );
-					$report['removed'] += count( $changes['removed'] );
 				}
-				// A large site must not fill the memory.
-				if ( ! wp_using_ext_object_cache() ) {
-					wp_cache_flush();
-				}
+				$changes = Owark_Queue::sync( $type, $id, $urls, $dry_run, Owark_Queue::ORIGIN_BACKFILL );
+				++$report[ Owark_Queue::TYPE_POST === $type ? 'posts' : 'comments' ];
+				$report['added']   += count( $changes['added'] );
+				$report['removed'] += count( $changes['removed'] );
+			}
+			// A large site must not fill the memory.
+			if ( ! wp_using_ext_object_cache() ) {
+				wp_cache_flush();
 			}
 		}
 		$report['new'] = count( $new );
 		return $report;
+	}
+
+	/**
+	 * What a content cites now.
+	 *
+	 * @param string $type Type of object.
+	 * @param int    $id   Its identifier.
+	 * @return string[]
+	 */
+	public static function urls_of( $type, $id ) {
+		return Owark_Queue::TYPE_POST === $type ? self::urls_of_post( $id ) : self::urls_of_comment( $id );
+	}
+
+	/**
+	 * The contents to read: those of the settings, and those with a record that
+	 * may no longer hold. The latest articles first.
+	 *
+	 * @return array Pairs of type and identifier.
+	 */
+	public static function contents() {
+		$settings = Owark_Settings::get();
+		$posts    = array();
+		if ( $settings['post_types'] ) {
+			$posts = get_posts(
+				array(
+					'post_type'        => $settings['post_types'],
+					'post_status'      => 'publish',
+					'fields'           => 'ids',
+					'numberposts'      => -1,
+					'suppress_filters' => true,
+				)
+			);
+		}
+		$comments = array();
+		if ( $settings['comments'] ) {
+			$comments = get_comments(
+				array(
+					'status' => 'approve',
+					'fields' => 'ids',
+				)
+			);
+		}
+		$contents = array();
+		foreach ( array(
+			Owark_Queue::TYPE_POST    => array_merge( $posts, Owark_Queue::recorded_ids( Owark_Queue::TYPE_POST ) ),
+			Owark_Queue::TYPE_COMMENT => array_merge( $comments, Owark_Queue::recorded_ids( Owark_Queue::TYPE_COMMENT ) ),
+		) as $type => $ids ) {
+			foreach ( array_unique( array_map( 'intval', $ids ) ) as $id ) {
+				$contents[] = array( $type, $id );
+			}
+		}
+		return $contents;
 	}
 }

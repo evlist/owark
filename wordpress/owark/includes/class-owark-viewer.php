@@ -41,7 +41,7 @@ class Owark_Viewer {
 	}
 
 	/**
-	 * The capture that may be shown to the current visitor.
+	 * The capture that may be shown: to an administrator, until there are rules of display.
 	 *
 	 * @param int $id Capture.
 	 * @return object|null
@@ -51,7 +51,7 @@ class Owark_Viewer {
 		if ( ! $capture || '' === $capture->file ) {
 			return null;
 		}
-		return Owark_Queue::is_cited( $capture->link_id ) || current_user_can( 'manage_options' ) ? $capture : null;
+		return current_user_can( 'manage_options' ) ? $capture : null;
 	}
 
 	/**

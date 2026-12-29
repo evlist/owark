@@ -31,14 +31,14 @@ class Owark_Captures {
 	}
 
 	/**
-	 * Records an attempt and moves the link accordingly.
+	 * Records an attempt and moves what waited for it.
 	 *
-	 * @param object $link     Row of the queue: id, url, attempts.
+	 * @param object $target   Row of the queue: link_id, post_id, attempts.
 	 * @param array  $meta     Metadata given by the service.
 	 * @param string $file     Name of the copy, empty without one.
 	 * @return string Outcome.
 	 */
-	public static function record( $link, array $meta, $file = '' ) {
+	public static function record( $target, array $meta, $file = '' ) {
 		global $wpdb;
 		$refusal = is_array( $meta['refusal'] ?? null ) ? $meta['refusal'] : array();
 		$error   = (string) ( $meta['error'] ?? '' );
@@ -48,7 +48,8 @@ class Owark_Captures {
 		$wpdb->insert(
 			self::table(),
 			array(
-				'link_id'           => $link->id,
+				'link_id'           => $target->link_id,
+				'post_id'           => $target->post_id,
 				'captured'          => current_time( 'mysql', true ),
 				'outcome'           => $outcome,
 				'http_status'       => (int) ( $meta['status'] ?? 0 ),
@@ -65,10 +66,11 @@ class Owark_Captures {
 			)
 		);
 
-		$attempts = self::OK === $outcome ? 0 : (int) $link->attempts + 1;
+		$capture  = (int) $wpdb->insert_id;
+		$attempts = self::OK === $outcome ? 0 : (int) $target->attempts + 1;
 		$next     = null;
 		if ( self::OK === $outcome ) {
-			$state = 'archived';
+			$state = Owark_Queue::STATE_ARCHIVED;
 		} elseif ( self::REFUSED === $outcome ) {
 			// Final, unless the site says when to come back.
 			$comes_back = in_array( $refusal['code'] ?? '', array( 'http.429', 'robots.unavailable' ), true );
@@ -82,7 +84,23 @@ class Owark_Captures {
 				$next = gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS * 2 ** ( $attempts - 1 ) );
 			}
 		}
-		Owark_Queue::set_state( $link->id, $state, $attempts, $next );
+		$values = array(
+			'state'      => $state,
+			'attempts'   => $attempts,
+			'next_try'   => $next,
+			'capture_id' => $capture,
+		);
+		Owark_Queue::update_target( $target->link_id, $target->post_id, $values );
+		// The links collected afterwards share what was just learnt.
+		$wpdb->update(
+			Owark_Queue::targets_table(),
+			$values,
+			array(
+				'link_id' => $target->link_id,
+				'origin'  => Owark_Queue::ORIGIN_BACKFILL,
+				'state'   => Owark_Queue::STATE_PENDING,
+			)
+		);
 		return $outcome;
 	}
 
@@ -113,6 +131,17 @@ class Owark_Captures {
 				$id
 			)
 		);
+	}
+
+	/**
+	 * The last copy of a link.
+	 *
+	 * @param int $link_id Link.
+	 * @return int Capture, 0 without copy.
+	 */
+	public static function copy_of( $link_id ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM %i WHERE link_id = %d AND file <> %s', self::table(), $link_id, '' ) );
 	}
 
 	/**

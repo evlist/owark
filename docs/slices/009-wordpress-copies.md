@@ -9,7 +9,7 @@ State: **coded on 2026-12-29**; tried on a throwaway WordPress with the real ser
 
 ## Capturing
 
-- A scheduled task, every fifteen minutes, asks the service for one capture at a time, **compressed**, for about a minute. Off until the setting "capture the pages" is checked (*proposed*).
+- What is captured is a link for an article ([slice 010](010-wordpress-administration.md)). A scheduled task, every fifteen minutes, asks the service for one capture at a time, **compressed**, for about a minute. Off until the setting "capture the pages" is checked (*proposed*).
 - A frozen, busy or absent service: nothing is recorded, the next run tries again.
 - A refusal is final, unless the site says when to come back (429, `robots.txt` out of order). A failure is tried again, later each time, 5 times in all.
 - `wp owark capture run [--limit=N] [--dry-run]` does the same by hand.
@@ -31,7 +31,7 @@ A table `owark_captures` has one row for each attempt: link, date, outcome, HTTP
 ## Showing
 
 - `?owark_copy=<id>` serves a copy with `Content-Security-Policy: sandbox`, not to be indexed, with a line telling where it comes from and its date.
-- Only while some published content cites the address; an administrator always.
+- To an administrator only, until [slice 011](011-display.md) gives the rules.
 
 ## Uninstalling
 

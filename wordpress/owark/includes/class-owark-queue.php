@@ -3,7 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * The addresses to archive, and the contents that cite each of them.
+ * The addresses, the contents that cite each of them, and the copies wanted:
+ * one for each link and article.
  *
  * @package owark
  */
@@ -11,15 +12,26 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Two tables of the site: links and citations.
+ * Three tables of the site: links, citations and targets.
  */
 class Owark_Queue {
 
-	const SCHEMA        = 2;
-	const SCHEMA_OPTION = 'owark_schema';
-	const STATE_PENDING = 'pending';
-	const TYPE_POST     = 'post';
-	const TYPE_COMMENT  = 'comment';
+	const SCHEMA         = 3;
+	const SCHEMA_OPTION  = 'owark_schema';
+	const STATE_PENDING  = 'pending';
+	const STATE_ARCHIVED = 'archived';
+	const TYPE_POST      = 'post';
+	const TYPE_COMMENT   = 'comment';
+
+	/**
+	 * Collected when published or changed: copied for that article.
+	 */
+	const ORIGIN_EVENT = 'event';
+
+	/**
+	 * Collected afterwards: any copy of the link will do.
+	 */
+	const ORIGIN_BACKFILL = 'backfill';
 
 	/**
 	 * Table of the addresses.
@@ -42,6 +54,16 @@ class Owark_Queue {
 	}
 
 	/**
+	 * Table of the copies wanted.
+	 *
+	 * @return string
+	 */
+	public static function targets_table() {
+		global $wpdb;
+		return $wpdb->prefix . 'owark_targets';
+	}
+
+	/**
 	 * Creates the tables.
 	 */
 	public static function install() {
@@ -55,13 +77,9 @@ class Owark_Queue {
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				url_hash char(64) NOT NULL,
 				url text NOT NULL,
-				state varchar(20) NOT NULL,
-				attempts tinyint unsigned NOT NULL DEFAULT 0,
-				next_try datetime NULL,
 				created datetime NOT NULL,
 				PRIMARY KEY  (id),
-				UNIQUE KEY url_hash (url_hash),
-				KEY state (state)
+				UNIQUE KEY url_hash (url_hash)
 			) $collate;"
 		);
 		dbDelta(
@@ -69,8 +87,25 @@ class Owark_Queue {
 				link_id bigint(20) unsigned NOT NULL,
 				object_type varchar(10) NOT NULL,
 				object_id bigint(20) unsigned NOT NULL,
+				post_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (link_id,object_type,object_id),
 				KEY object (object_type,object_id)
+			) $collate;"
+		);
+		$targets = self::targets_table();
+		dbDelta(
+			"CREATE TABLE $targets (
+				link_id bigint(20) unsigned NOT NULL,
+				post_id bigint(20) unsigned NOT NULL,
+				origin varchar(10) NOT NULL,
+				state varchar(20) NOT NULL,
+				attempts tinyint unsigned NOT NULL DEFAULT 0,
+				next_try datetime NULL,
+				capture_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				created datetime NOT NULL,
+				PRIMARY KEY  (link_id,post_id),
+				KEY state (state),
+				KEY post (post_id)
 			) $collate;"
 		);
 		$captures = Owark_Captures::table();
@@ -78,6 +113,7 @@ class Owark_Queue {
 			"CREATE TABLE $captures (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				link_id bigint(20) unsigned NOT NULL,
+				post_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				captured datetime NOT NULL,
 				outcome varchar(10) NOT NULL,
 				http_status smallint unsigned NOT NULL,
@@ -116,7 +152,10 @@ class Owark_Queue {
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::links_table() ) );
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::citations_table() ) );
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', Owark_Captures::table() ) );
+		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::targets_table() ) );
 		delete_option( self::SCHEMA_OPTION );
+		delete_option( 'owark_collection' );
+		wp_clear_scheduled_hook( 'owark_collect' );
 		delete_option( 'owark_problem' );
 		delete_option( 'owark_lock' );
 		wp_clear_scheduled_hook( 'owark_capture' );
@@ -173,9 +212,10 @@ class Owark_Queue {
 	 * @param int      $id      Its identifier.
 	 * @param string[] $urls    What it cites.
 	 * @param bool     $dry_run Only tells what would change.
+	 * @param string   $origin  How the content is read.
 	 * @return array With 'added' and 'removed', lists of addresses.
 	 */
-	public static function sync( $type, $id, array $urls, $dry_run = false ) {
+	public static function sync( $type, $id, array $urls, $dry_run = false, $origin = self::ORIGIN_EVENT ) {
 		global $wpdb;
 		$recorded = self::cited( $type, $id );
 		$added    = array_values( array_diff( $urls, $recorded ) );
@@ -187,121 +227,182 @@ class Owark_Queue {
 		if ( $dry_run ) {
 			return $changes;
 		}
+		$post_id = self::TYPE_POST === $type ? (int) $id : (int) ( get_comment( $id )->comment_post_ID ?? 0 );
 		foreach ( $added as $url ) {
 			// Two requests may add the same address at the same time.
 			$wpdb->query(
 				$wpdb->prepare(
-					'INSERT IGNORE INTO %i (url_hash, url, state, created) VALUES (%s, %s, %s, %s)',
+					'INSERT IGNORE INTO %i (url_hash, url, created) VALUES (%s, %s, %s)',
 					self::links_table(),
 					hash( 'sha256', $url ),
 					$url,
-					self::STATE_PENDING,
 					current_time( 'mysql', true )
 				)
 			);
 			$wpdb->query(
 				$wpdb->prepare(
-					'INSERT IGNORE INTO %i (link_id, object_type, object_id) VALUES (%d, %s, %d)',
+					'INSERT IGNORE INTO %i (link_id, object_type, object_id, post_id) VALUES (%d, %s, %d, %d)',
 					self::citations_table(),
 					self::id_of( $url ),
 					$type,
-					$id
+					$id,
+					$post_id
 				)
 			);
 		}
+		// Also for what was already recorded: nothing happens if the copy is already wanted.
+		foreach ( $urls as $url ) {
+			self::want( self::id_of( $url ), $post_id, $origin );
+		}
 		foreach ( array_keys( $removed ) as $link_id ) {
-			$wpdb->delete(
-				self::citations_table(),
-				array(
-					'link_id'     => $link_id,
-					'object_type' => $type,
-					'object_id'   => $id,
-				)
+			$where = array(
+				'link_id'     => $link_id,
+				'object_type' => $type,
+				'object_id'   => $id,
 			);
-			self::forget_if_unused( $link_id );
+			$post  = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT post_id FROM %i WHERE link_id = %d AND object_type = %s AND object_id = %d', self::citations_table(), $link_id, $type, $id ) );
+			$wpdb->delete( self::citations_table(), $where );
+			self::forget_if_unused( $link_id, $post );
 		}
 		return $changes;
 	}
 
 	/**
-	 * What nothing cites and was never copied is forgotten.
+	 * Records that a copy of a link is wanted for an article, once.
 	 *
-	 * @param int $link_id Link.
+	 * @param int    $link_id Link.
+	 * @param int    $post_id Article.
+	 * @param string $origin  How the article was read.
 	 */
-	private static function forget_if_unused( $link_id ) {
+	private static function want( $link_id, $post_id, $origin ) {
 		global $wpdb;
-		if ( self::is_cited( $link_id ) ) {
+		if ( ! $link_id || ! $post_id ) {
 			return;
 		}
-		$copies = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE link_id = %d AND file <> %s', Owark_Captures::table(), $link_id, '' ) );
-		if ( ! $copies ) {
+		$copy = self::ORIGIN_BACKFILL === $origin ? Owark_Captures::copy_of( $link_id ) : 0;
+		$wpdb->query(
+			$wpdb->prepare(
+				'INSERT IGNORE INTO %i (link_id, post_id, origin, state, capture_id, created) VALUES (%d, %d, %s, %s, %d, %s)',
+				self::targets_table(),
+				$link_id,
+				$post_id,
+				$origin,
+				$copy ? self::STATE_ARCHIVED : self::STATE_PENDING,
+				$copy,
+				current_time( 'mysql', true )
+			)
+		);
+	}
+
+	/**
+	 * What waits for a link an article no longer cites is dropped, never a copy.
+	 *
+	 * @param int $link_id Link.
+	 * @param int $post_id Article.
+	 */
+	private static function forget_if_unused( $link_id, $post_id ) {
+		global $wpdb;
+		$cited = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE link_id = %d AND post_id = %d', self::citations_table(), $link_id, $post_id ) );
+		if ( $cited ) {
+			return;
+		}
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE link_id = %d AND post_id = %d AND state <> %s', self::targets_table(), $link_id, $post_id, self::STATE_ARCHIVED ) );
+		$used = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT (SELECT COUNT(*) FROM %i WHERE link_id = %d) + (SELECT COUNT(*) FROM %i WHERE link_id = %d) + (SELECT COUNT(*) FROM %i WHERE link_id = %d AND file <> %s)',
+				self::citations_table(),
+				$link_id,
+				self::targets_table(),
+				$link_id,
+				Owark_Captures::table(),
+				$link_id,
+				''
+			)
+		);
+		if ( ! (int) $used ) {
 			$wpdb->delete( Owark_Captures::table(), array( 'link_id' => $link_id ) );
 			$wpdb->delete( self::links_table(), array( 'id' => $link_id ) );
 		}
 	}
 
 	/**
-	 * Whether some content cites a link now.
-	 *
-	 * @param int $link_id Link.
-	 * @return bool
-	 */
-	public static function is_cited( $link_id ) {
-		global $wpdb;
-		return (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE link_id = %d', self::citations_table(), $link_id ) );
-	}
-
-	/**
-	 * The addresses to capture now.
+	 * The copies to make now: those of what was just published first.
 	 *
 	 * @param int $limit How many.
-	 * @return object[] With id, url, attempts.
+	 * @return object[] With link_id, post_id, url, origin, attempts.
 	 */
 	public static function due( $limit ) {
 		global $wpdb;
 		return $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT id, url, attempts FROM %i l WHERE state = %s AND (next_try IS NULL OR next_try <= %s)
-					AND EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id) ORDER BY next_try, id LIMIT %d',
+				'SELECT t.link_id, t.post_id, t.origin, t.attempts, l.url FROM %i t INNER JOIN %i l ON l.id = t.link_id
+					WHERE t.state = %s AND (t.next_try IS NULL OR t.next_try <= %s)
+					ORDER BY (t.origin = %s) DESC, t.next_try, t.created DESC, t.link_id LIMIT %d',
+				self::targets_table(),
 				self::links_table(),
 				self::STATE_PENDING,
 				current_time( 'mysql', true ),
-				self::citations_table(),
+				self::ORIGIN_EVENT,
 				$limit
 			)
 		);
 	}
 
 	/**
-	 * Moves a link.
+	 * Moves what waits for a copy.
 	 *
-	 * @param int         $id       Link.
-	 * @param string      $state    New state.
-	 * @param int         $attempts Attempts so far.
-	 * @param string|null $next     Not before, GMT.
+	 * @param int   $link_id Link.
+	 * @param int   $post_id Article.
+	 * @param array $values  Columns: state, attempts, next_try, capture_id.
 	 */
-	public static function set_state( $id, $state, $attempts, $next ) {
+	public static function update_target( $link_id, $post_id, array $values ) {
 		global $wpdb;
 		$wpdb->update(
-			self::links_table(),
+			self::targets_table(),
+			$values,
 			array(
-				'state'    => $state,
-				'attempts' => $attempts,
-				'next_try' => $next,
-			),
-			array( 'id' => $id )
+				'link_id' => $link_id,
+				'post_id' => $post_id,
+			)
 		);
 	}
 
 	/**
-	 * How many links are in each state.
+	 * How many copies wanted are in each state.
 	 *
 	 * @return array State => number.
 	 */
 	public static function states() {
 		global $wpdb;
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT state, COUNT(*) AS number FROM %i GROUP BY state', self::links_table() ) );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT state, COUNT(*) AS number FROM %i GROUP BY state', self::targets_table() ) );
 		return array_map( 'intval', wp_list_pluck( $rows, 'number', 'state' ) );
+	}
+
+	/**
+	 * Lines of the page which follows the collection, the latest first.
+	 *
+	 * @param string $state  Only this state, or all.
+	 * @param int    $limit  How many.
+	 * @param int    $offset From.
+	 * @return object[]
+	 */
+	public static function listing( $state, $limit, $offset ) {
+		global $wpdb;
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT t.*, l.url, c.captured, c.outcome, c.http_status, c.code, c.error, c.file, c.meta, c.final_url
+					FROM %i t INNER JOIN %i l ON l.id = t.link_id LEFT JOIN %i c ON c.id = t.capture_id
+					WHERE (%s = %s OR t.state = %s) ORDER BY t.created DESC, t.link_id DESC LIMIT %d OFFSET %d',
+				self::targets_table(),
+				self::links_table(),
+				Owark_Captures::table(),
+				$state,
+				'',
+				$state,
+				$limit,
+				$offset
+			)
+		);
 	}
 
 	/**

@@ -24,7 +24,7 @@ wp db query "DELETE FROM wp_options WHERE option_name LIKE '%doing_cron'" >/dev/
 docker compose exec -T wordpress php -r '$s=fsockopen("127.0.0.1",80); fwrite($s,"GET /wp-cron.php HTTP/1.1\r\nHost: site.test\r\nConnection: close\r\n\r\n"); stream_get_contents($s);'
 wp eval 'global $wpdb; $r = $wpdb->get_row("SELECT c.* FROM {$wpdb->prefix}owark_captures c JOIN {$wpdb->prefix}owark_links l ON l.id=c.link_id WHERE l.url=\"http://web/big\""); echo $r && "ok" === $r->outcome && $r->uncompressed_size > 8000000 ? "ok   " : "FAIL ", "the scheduled task copies a heavy page from Apache: ", $r ? "$r->outcome $r->size $r->uncompressed_size" : "nothing", "\n";'
 # The command, twice.
-wp db query 'DELETE FROM wp_owark_citations; DELETE FROM wp_owark_links;'
+wp db query 'DELETE FROM wp_owark_citations; DELETE FROM wp_owark_targets; DELETE FROM wp_owark_links;'
 wp owark links collect --dry-run
 wp owark links collect
 wp owark links collect

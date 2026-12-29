@@ -121,17 +121,13 @@ class Owark_Settings {
 		<div class="wrap">
 			<h1><?php esc_html_e( 'owark: the Open Web Archive', 'owark' ); ?></h1>
 			<p>
-				<?php
-				/* translators: %d: number of addresses. */
-				echo esc_html( sprintf( _n( '%d address to archive.', '%d addresses to archive.', $counts['links'], 'owark' ), $counts['links'] ) );
-				foreach ( Owark_Queue::states() as $state => $number ) {
-					echo ' ' . esc_html( $state . ': ' . $number . '.' );
-				}
-				?>
+				<a href="<?php echo esc_url( admin_url( 'tools.php?page=' . Owark_Tools::PAGE ) ); ?>">
+					<?php
+					/* translators: %d: number of addresses. */
+					echo esc_html( sprintf( _n( '%d address collected: see the captures.', '%d addresses collected: see the captures.', $counts['links'], 'owark' ), $counts['links'] ) );
+					?>
+				</a>
 			</p>
-			<?php if ( get_option( Owark_Runner::PROBLEM ) ) : ?>
-				<div class="notice notice-warning inline"><p><?php echo esc_html( get_option( Owark_Runner::PROBLEM ) ); ?></p></div>
-			<?php endif; ?>
 			<form method="post" action="options.php">
 				<?php settings_fields( 'owark' ); ?>
 				<table class="form-table" role="presentation">
@@ -185,10 +181,7 @@ class Owark_Settings {
 				</table>
 				<?php submit_button(); ?>
 			</form>
-			<p>
-				<?php esc_html_e( 'A change applies to what is published or edited from now on. For the existing contents, run:', 'owark' ); ?>
-				<code>wp owark links collect</code>
-			</p>
+			<p><?php esc_html_e( 'A change applies to what is published or edited from now on. For the existing contents, collect the links from the Tools page.', 'owark' ); ?></p>
 		</div>
 		<?php
 	}

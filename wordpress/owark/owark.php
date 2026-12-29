@@ -30,6 +30,8 @@ require __DIR__ . '/includes/class-owark-service.php';
 require __DIR__ . '/includes/class-owark-storage.php';
 require __DIR__ . '/includes/class-owark-runner.php';
 require __DIR__ . '/includes/class-owark-viewer.php';
+require __DIR__ . '/includes/class-owark-collection.php';
+require __DIR__ . '/includes/class-owark-tools.php';
 
 register_activation_hook( __FILE__, array( 'Owark_Queue', 'install' ) );
 add_action( 'plugins_loaded', array( 'Owark_Queue', 'maybe_install' ) );
@@ -38,10 +40,13 @@ add_action( 'admin_menu', array( 'Owark_Settings', 'add_page' ) );
 Owark_Collector::register();
 Owark_Runner::register();
 Owark_Viewer::register();
+Owark_Collection::register();
+Owark_Tools::register();
 register_deactivation_hook(
 	__FILE__,
 	static function () {
 		wp_clear_scheduled_hook( Owark_Runner::EVENT );
+		wp_clear_scheduled_hook( Owark_Collection::EVENT );
 	}
 );
 

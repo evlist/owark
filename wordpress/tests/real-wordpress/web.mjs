@@ -14,7 +14,7 @@ const pages = {
 };
 
 createServer( ( request, response ) => {
-	const [ status, type, body ] = pages[ request.url ] ?? [ 404, 'text/html', 'no' ];
+	const [ status, type, body ] = pages[ request.url.split( '?' )[ 0 ] ] ?? [ 404, 'text/html', 'no' ];
 	response.writeHead( status, { 'Content-Type': `${ type }; charset=utf-8`, ...( status === 429 && { 'Retry-After': '7200' } ) } );
 	response.end( body );
 } ).listen( 80 );
