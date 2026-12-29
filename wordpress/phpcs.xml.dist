@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com> -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<ruleset name="owark">
+	<file>owark</file>
+	<arg value="s"/>
+	<config name="minimum_wp_version" value="6.2"/>
+	<rule ref="WordPress">
+		<!-- The plugin has tables of its own, for which WordPress has no API. -->
+		<exclude name="WordPress.DB.DirectDatabaseQuery"/>
+	</rule>
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array"><element value="owark"/></property>
+		</properties>
+	</rule>
+</ruleset>

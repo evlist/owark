@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# A throwaway WordPress to try the plugin. The passwords protect nothing.
+name: owark-wp-test
+
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: throwaway
+      MARIADB_ROOT_PASSWORD: throwaway
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      retries: 30
+
+  wordpress:
+    image: wordpress:php8.3-apache
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &db
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: throwaway
+      WORDPRESS_DB_NAME: wordpress
+    volumes: &files
+      - site:/var/www/html
+      - ../../owark:/var/www/html/wp-content/plugins/owark:ro
+      - .:/tests:ro
+
+  cli:
+    image: wordpress:cli-php8.3
+    depends_on:
+      - wordpress
+    user: "33:33"
+    environment: *db
+    volumes: *files
+    profiles:
+      - cli
+
+volumes:
+  site:

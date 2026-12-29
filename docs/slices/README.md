@@ -16,7 +16,7 @@ A slice is documented here before it is coded.
 | 005 | Conversion of the old archives by an external script that calls the service | 001, 004 | planned |
 | [006](006-service-tcp.md) | The same service over TCP | 003 | later, if needed |
 | [007](007-chromium-updates.md) | The container updates its Chromium | 003 | coded, tried on a server; no real update there yet |
-| [008](008-wordpress-links.md) | The WordPress plugin collects the links; settings | 003 | written, to be validated |
+| [008](008-wordpress-links.md) | The WordPress plugin collects the links; settings | 003 | coded, tried on a throwaway WordPress |
 | [009](009-wordpress-copies.md) | Captures, storage and display of the copies | 008, 004 | written, to be validated |
 | [010](010-wordpress-administration.md) | Administration of the copies and refusals | 009 | written, to be validated |
 

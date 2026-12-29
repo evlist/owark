@@ -19,3 +19,9 @@ path = ["singlefile_container/seccomp.json"]
 precedence = "override"
 SPDX-FileCopyrightText = ["The Moby project authors", "2026 Eric van der Vlist <vdv@dyomedea.com>"]
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["wordpress/composer.json", "wordpress/composer.lock"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Eric van der Vlist <vdv@dyomedea.com>"
+SPDX-License-Identifier = "GPL-3.0-or-later"

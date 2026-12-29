@@ -1,0 +1,37 @@
+<?php
+/**
+ * SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Plugin Name:       owark
+ * Plugin URI:        https://github.com/evlist/owark
+ * Description:       The Open Web Archive: keeps copies of the pages your site links to.
+ * Version:           1.9.0
+ * Requires at least: 6.2
+ * Requires PHP:      8.1
+ * Author:            Eric van der Vlist
+ * License:           GPL-3.0-or-later
+ * Text Domain:       owark
+ *
+ * @package owark
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+define( 'OWARK_VERSION', '1.9.0' );
+
+require __DIR__ . '/includes/class-owark-settings.php';
+require __DIR__ . '/includes/class-owark-links.php';
+require __DIR__ . '/includes/class-owark-queue.php';
+require __DIR__ . '/includes/class-owark-collector.php';
+
+register_activation_hook( __FILE__, array( 'Owark_Queue', 'install' ) );
+add_action( 'plugins_loaded', array( 'Owark_Queue', 'maybe_install' ) );
+add_action( 'admin_init', array( 'Owark_Settings', 'register' ) );
+add_action( 'admin_menu', array( 'Owark_Settings', 'add_page' ) );
+Owark_Collector::register();
+
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	require __DIR__ . '/includes/class-owark-cli.php';
+	WP_CLI::add_command( 'owark links', 'Owark_CLI' );
+}
