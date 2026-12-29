@@ -10,7 +10,7 @@ A slice is documented here before it is coded.
 | Slice | Content | Depends on | State |
 |---|---|---|---|
 | [001](001-capture-command.md) | `capture` command: our own image, from a URL to `page.html`, `meta.json` and, if asked, `page.png` | none | coded, tests pass and tried on a server |
-| 002 | Respect of refusals | 001 | planned |
+| [002](002-refusals.md) | Respect of refusals | 001 | being coded |
 | 003 | Service on a Unix socket, then its isolated deployment | 001, 002 | planned |
 | 004 | Conversion of the old archives by an external script that calls the service | 001, 003 | planned |
 
