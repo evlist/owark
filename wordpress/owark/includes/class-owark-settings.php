@@ -136,7 +136,7 @@ class Owark_Settings {
 						<td>
 							<label>
 								<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[capture]" value="1" <?php checked( $settings['capture'] ); ?>>
-								<?php esc_html_e( 'Capture the pages, a few every fifteen minutes', 'owark' ); ?>
+								<?php esc_html_e( 'Capture the pages, in the background', 'owark' ); ?>
 							</label>
 						</td>
 					</tr>

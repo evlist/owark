@@ -10,6 +10,7 @@ The plugin is in [`owark/`](owark/): the directory to put in `wp-content/plugins
 - Settings: Settings, owark.
 - Existing contents: `wp owark links collect --dry-run`, then without `--dry-run`. It can be run again: nothing should change.
 - Capturing is off until checked in the settings. It needs the socket of the service mounted in the container of WordPress (read-only is enough), and the cURL extension of PHP.
+- With a system cron every minute, captures follow each other: each run goes on for five minutes, and only one runs at a time.
 - A link is copied once for each article citing it, when the article is published or changed. For the contents which existed before, use the button of the Tools page (or `wp owark links collect`): one copy then serves all the articles.
 - By hand: `wp owark capture run --limit=3`, then `wp owark capture list`, which gives the address of each copy.
 - The copies are in `uploads/owark/`. Uninstalling removes the tables and settings, **not the files**, and never the table of the old plugin.

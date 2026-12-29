@@ -21,6 +21,10 @@
 	<rule ref="WordPress.Security.EscapeOutput.OutputNotEscaped">
 		<exclude-pattern>*/class-owark-viewer.php</exclude-pattern>
 	</rule>
+	<!-- Every minute, so that captures follow each other: a run finds the lock and leaves. -->
+	<rule ref="WordPress.WP.CronInterval">
+		<exclude-pattern>*/class-owark-runner.php</exclude-pattern>
+	</rule>
 	<rule ref="WordPress.WP.I18n">
 		<properties>
 			<property name="text_domain" type="array"><element value="owark"/></property>

@@ -15,10 +15,13 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Runner {
 
-	const EVENT    = 'owark_capture';
-	const SCHEDULE = 'owark_quarter_hour';
-	const LOCK     = 'owark_lock';
-	const PROBLEM  = 'owark_problem';
+	const EVENT      = 'owark_capture';
+	const SCHEDULE   = 'owark_every_minute';
+	const DURATION   = 5 * MINUTE_IN_SECONDS;
+	const LOCK       = 'owark_lock';
+	const STALE      = 15 * MINUTE_IN_SECONDS;
+	const PROBLEM    = 'owark_problem';
+	const GENERATION = 'owark_generation';
 
 	/**
 	 * Hooks.
@@ -37,8 +40,8 @@ class Owark_Runner {
 	 */
 	public static function schedules( $schedules ) {
 		$schedules[ self::SCHEDULE ] = array(
-			'interval' => 15 * MINUTE_IN_SECONDS,
-			'display'  => __( 'Every fifteen minutes (owark)', 'owark' ),
+			'interval' => MINUTE_IN_SECONDS,
+			'display'  => __( 'Every minute (owark)', 'owark' ),
 		);
 		return $schedules;
 	}
@@ -48,35 +51,33 @@ class Owark_Runner {
 	 */
 	public static function schedule() {
 		$next = wp_next_scheduled( self::EVENT );
-		if ( Owark_Settings::get()['capture'] ) {
-			if ( ! $next ) {
-				wp_schedule_event( time() + MINUTE_IN_SECONDS, self::SCHEDULE, self::EVENT );
-			}
-		} elseif ( $next ) {
+		// Also replaces what an earlier version scheduled.
+		if ( $next && ( ! Owark_Settings::get()['capture'] || wp_get_schedule( self::EVENT ) !== self::SCHEDULE ) ) {
 			wp_clear_scheduled_hook( self::EVENT );
+			$next = false;
+		}
+		if ( ! $next && Owark_Settings::get()['capture'] ) {
+			wp_schedule_event( time(), self::SCHEDULE, self::EVENT );
 		}
 	}
 
 	/**
-	 * One capture at a time, for a minute or so: the rest waits for the next run.
+	 * Captures for a few minutes. The runs asked in the meantime find the lock.
 	 */
 	public static function on_schedule() {
-		$end = time() + MINUTE_IN_SECONDS;
-		while ( Owark_Settings::get()['capture'] && time() < $end ) {
-			$report = self::run( 1 );
-			if ( '' !== $report['problem'] || ! ( $report['ok'] + $report['refused'] + $report['error'] ) ) {
-				break;
-			}
+		if ( Owark_Settings::get()['capture'] ) {
+			self::run( PHP_INT_MAX, self::DURATION );
 		}
 	}
 
 	/**
-	 * Captures what is due.
+	 * Captures what is due, one at a time.
 	 *
-	 * @param int $limit How many addresses at most.
+	 * @param int $limit   How many addresses at most.
+	 * @param int $seconds No capture is begun after this long; 0 for no limit.
 	 * @return array With 'ok', 'refused', 'error', 'skipped' and 'problem'.
 	 */
-	public static function run( $limit ) {
+	public static function run( $limit, $seconds = 0 ) {
 		$report = array(
 			'ok'      => 0,
 			'refused' => 0,
@@ -88,9 +89,18 @@ class Owark_Runner {
 			$report['problem'] = 'a run is already under way';
 			return $report;
 		}
-		$excluded = Owark_Settings::get()['excluded'];
+		$excluded   = Owark_Settings::get()['excluded'];
+		$generation = self::generation();
+		$end        = $seconds ? time() + $seconds : PHP_INT_MAX;
 		// One at a time: a capture may serve other targets.
-		for ( $done = 0; $done < $limit; $done++ ) {
+		$done = 0;
+		while ( $done++ < $limit && $end > time() ) {
+			// Unchecking the setting stops a scheduled run.
+			if ( $seconds && ! self::fresh( 'alloptions', Owark_Settings::OPTION )['capture'] ) {
+				break;
+			}
+			// A sign of life.
+			update_option( self::LOCK, time(), false );
 			$due = Owark_Queue::due( 1 );
 			if ( ! $due ) {
 				break;
@@ -106,6 +116,10 @@ class Owark_Runner {
 			if ( is_wp_error( $result ) && 'owark_answer' !== $result->get_error_code() ) {
 				// Nothing is known about the address: it waits for the service.
 				$report['problem'] = $result->get_error_message();
+				break;
+			}
+			// Erased while this one was being made: it goes too.
+			if ( self::generation() !== $generation ) {
 				break;
 			}
 			$file = '';
@@ -129,22 +143,53 @@ class Owark_Runner {
 	}
 
 	/**
+	 * Tells the runs under way that what they are making is no longer wanted.
+	 */
+	public static function discard() {
+		update_option( self::GENERATION, self::generation() + 1, false );
+	}
+
+	/**
+	 * How many times the captures were erased.
+	 *
+	 * @return int
+	 */
+	private static function generation() {
+		wp_cache_delete( self::GENERATION, 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		return (int) get_option( self::GENERATION );
+	}
+
+	/**
+	 * The settings as they are now, not as they were when the run began.
+	 *
+	 * @param string ...$cached Names in the cache of the options.
+	 * @return array
+	 */
+	private static function fresh( ...$cached ) {
+		foreach ( $cached as $name ) {
+			wp_cache_delete( $name, 'options' );
+		}
+		return Owark_Settings::get();
+	}
+
+	/**
 	 * Lets another run take place.
 	 */
-	public static function unlock() {
+	private static function unlock() {
 		delete_option( self::LOCK );
 	}
 
 	/**
-	 * One run at a time. A lock left by a run that died is taken over.
+	 * One run at a time. A lock which gave no sign of life for long is taken over.
 	 *
 	 * @return bool
 	 */
-	public static function lock() {
+	private static function lock() {
 		if ( add_option( self::LOCK, time(), '', false ) ) {
 			return true;
 		}
-		if ( time() - (int) get_option( self::LOCK ) < HOUR_IN_SECONDS ) {
+		if ( time() - (int) get_option( self::LOCK ) < self::STALE ) {
 			return false;
 		}
 		update_option( self::LOCK, time(), false );

@@ -158,6 +158,7 @@ class Owark_Queue {
 		wp_clear_scheduled_hook( 'owark_collect' );
 		delete_option( 'owark_problem' );
 		delete_option( 'owark_lock' );
+		delete_option( 'owark_generation' );
 		wp_clear_scheduled_hook( 'owark_capture' );
 		delete_option( Owark_Settings::OPTION );
 	}

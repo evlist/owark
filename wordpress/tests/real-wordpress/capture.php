@@ -117,15 +117,30 @@ wp_set_current_user( 1 );
 
 // Erasing: only the files of the copies, and everything waits again.
 file_put_contents( "$root/keep.txt", 'mine' );
-Owark_Runner::lock();
-$check( 'not while a capture is under way', null, Owark_Captures::purge() );
-Owark_Runner::unlock();
 $before = count( glob( "$root/web/*/*.owark" ) );
 $check( 'erases all the copies', array( true, true ), array( $before > 0, Owark_Captures::purge() > 0 ) );
 $check( 'no file of a copy is left, the rest is', array( array(), true, true ), array( glob( "$root/web/*/*" ), file_exists( "$root/.htaccess" ), file_exists( "$root/keep.txt" ) ) );
 $check( 'no history, and everything waits', array( 0, array( 'pending' ) ), array( (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}owark_captures" ), array_keys( Owark_Queue::states() ) ) );
 Owark_Runner::run( 20 );
 $check( 'and is captured again', 'archived', $target( 'http://web/page', $post )->state );
+
+// Erased while a capture is being made: it is not kept.
+Owark_Captures::purge();
+$erase = function () {
+	Owark_Captures::purge();
+};
+add_action( 'http_api_debug', $erase );
+$report = Owark_Runner::run( 20 );
+remove_action( 'http_api_debug', $erase );
+$check( 'a capture made while erasing is dropped', array( 0, 0, array() ), array( $report['ok'], (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}owark_captures" ), glob( "$root/*/*/*" ) ) );
+
+// The lock.
+update_option( 'owark_lock', time() - 14 * MINUTE_IN_SECONDS, false );
+$check( 'one run at a time', 'a run is already under way', Owark_Runner::run( 1 )['problem'] );
+update_option( 'owark_lock', time() - 16 * MINUTE_IN_SECONDS, false );
+$check( 'a silent lock is taken over', '', Owark_Runner::run( 1 )['problem'] );
+
+Owark_Runner::run( 20 );
 
 // Deleted articles: what was copied stays.
 foreach ( array( $post, $other, $old[0], $old[1] ) as $id ) {

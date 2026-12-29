@@ -137,20 +137,16 @@ class Owark_Captures {
 	 * Erases all the copies and the history of the attempts. The links of the
 	 * articles stay, and wait to be captured again.
 	 *
-	 * @return int|null Copies erased, null while a capture is under way.
+	 * @return int Copies erased.
 	 */
 	public static function purge() {
 		global $wpdb;
-		// A run under way would write after the erasing.
-		if ( ! Owark_Runner::lock() ) {
-			return null;
-		}
+		Owark_Runner::discard();
 		$copies = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE file <> %s', self::table(), '' ) );
 		Owark_Storage::purge();
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i', self::table() ) );
 		Owark_Queue::reset_targets();
 		delete_option( Owark_Runner::PROBLEM );
-		Owark_Runner::unlock();
 		return $copies;
 	}
 

@@ -59,8 +59,7 @@ class Owark_Tools {
 			wp_die( esc_html__( 'You are not allowed to do this.', 'owark' ), 403 );
 		}
 		check_admin_referer( self::PURGE );
-		$copies = Owark_Captures::purge();
-		wp_safe_redirect( add_query_arg( 'purged', null === $copies ? 'busy' : $copies, admin_url( 'tools.php?page=' . self::PAGE ) ) );
+		wp_safe_redirect( add_query_arg( 'purged', Owark_Captures::purge(), admin_url( 'tools.php?page=' . self::PAGE ) ) );
 		exit;
 	}
 
@@ -129,9 +128,7 @@ class Owark_Tools {
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'owark captures', 'owark' ); ?></h1>
-			<?php if ( 'busy' === $purged ) : ?>
-				<div class="notice notice-warning inline"><p><?php esc_html_e( 'A capture is under way: nothing was erased. Try again in a few minutes.', 'owark' ); ?></p></div>
-			<?php elseif ( ctype_digit( $purged ) ) : ?>
+			<?php if ( ctype_digit( $purged ) ) : ?>
 				<div class="notice notice-success inline"><p>
 					<?php
 					/* translators: %d: copies erased. */
