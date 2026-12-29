@@ -82,7 +82,7 @@ The command announces itself as `owark/1.9 (+https://github.com/evlist/owark)` a
 
 ## Cookie banners
 
-Before the page is collected, the banners [autoconsent](https://github.com/duckduckgo/autoconsent) (MPL-2.0) knows are answered **with a refusal**; `consent` of `meta.json` tells which one and whether it worked ([slice 013](../docs/slices/013-cookie-banners-and-purge.md)). Others stay in the copy.
+Before the page is collected, the banners [autoconsent](https://github.com/duckduckgo/autoconsent) (MPL-2.0) knows are answered **with a refusal**; `consent` of `meta.json` tells which one and whether it worked ([slice 013](../docs/slices/013-cookie-banners-and-purge.md)). One it does not know is refused too when it has a button which refuses; the rest stay in the copy.
 
 ## Settings (environment variables)
 

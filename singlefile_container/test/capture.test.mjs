@@ -67,6 +67,14 @@ const pages = () => ( {
 				}
 			} );
 		</script>` ],
+	// A banner of no known tool, recognised by what it says.
+	'/own-banner': [ 'text/html; charset=utf-8', `<!doctype html><title>Own banner</title><p id="state">BEHIND</p>
+		<div id="notice" role="dialog" style="position:fixed;bottom:0;left:0;right:0;background:#fff;z-index:9">
+			<h2>Consentement aux cookies</h2><p>Ce site web utilise des cookies pour vous garantir la meilleure expérience sur notre site. OWN-BANNER</p>
+			<button onclick="state.textContent='ANSWERED-reject';notice.remove()">Nécessaires uniquement</button>
+			<button>Personnaliser</button>
+			<button onclick="state.textContent='ANSWERED-accept';notice.remove()">Tout accepter</button>
+		</div>` ],
 	'/frame': [ 'text/html', '<p>SAME-SITE-FRAME</p>' ],
 	'/other-frame': [ 'text/html', '<p>OTHER-SITE-FRAME</p>' ],
 	'/latin': [ 'text/html', Buffer.from( '<meta http-equiv="content-type" content="text/html; charset=iso-8859-1"><p>été à côté</p>', 'latin1' ) ],
@@ -194,6 +202,14 @@ test( 'a cookie banner is answered with a refusal', async () => {
 	assert.deepEqual( meta.consent, { banner: 'cookie-script', refused: true } );
 	assert.match( html, /ANSWERED-reject/ );
 	assert.doesNotMatch( html, /CONSENT-BANNER/ );
+} );
+
+test( 'a banner no rule knows is refused by its button', async () => {
+	const { meta, files } = await capture( `${ base }/own-banner` );
+	const html = String( files[ 'page.html' ] );
+	assert.equal( meta.consent?.refused, true );
+	assert.match( html, /ANSWERED-reject/ );
+	assert.doesNotMatch( html, /OWN-BANNER/ );
 } );
 
 test( 'a screenshot is made when asked', async () => {

@@ -11,6 +11,7 @@ const script = await readFile( new URL( 'dist/autoconsent.playwright.js', PACKAG
 const rules = { compact: JSON.parse( await readFile( new URL( 'rules/compact-rules.json', PACKAGE ) ) ) };
 
 // How long a banner may take to show, and then to be answered.
+// (An unknown one is only looked for after some tries.)
 const APPEAR = 3_000;
 const ANSWER = 10_000;
 
@@ -23,6 +24,9 @@ const config = {
 	enableCosmeticRules: true,
 	detectRetries: 20,
 	detectMultipleCmps: true,
+	// Also the banners no rule knows, when they have a button which refuses.
+	enableHeuristicDetection: true,
+	heuristicMode: 'reject',
 };
 
 /**
