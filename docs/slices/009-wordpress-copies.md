@@ -5,12 +5,38 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 009: the plugin captures, stores and shows the copies
 
-State: **written, to be validated; nothing coded.** Depends on: 008, 004.
+State: **coded on 2026-12-29**; tried on a throwaway WordPress with the real service, not on a site of Eric's. Depends on: 008, 004.
 
-## Content
+## Capturing
 
-- A scheduled task asks the service for one capture at a time, **compressed**; a frozen or busy service is tried again later.
-- **Decided** (2026-12-29): the copies are in `uploads`, so that they follow the site; direct access is refused (`.htaccess`); the plugin serves them with `Content-Security-Policy: sandbox`; they are **stored compressed**, so that a missing `.htaccess` does not show them as HTML.
-- *Proposed:* the file is stored under a random name **without a known extension**: a server that knows `.html.gz` could send it as HTML with `Content-Encoding`, which would undo the protection.
-- *Proposed:* the plugin asks for the direct address of a test file and warns, and stops capturing, if it is not refused.
-- The served copy says where it comes from and its date.
+- A scheduled task, every fifteen minutes, asks the service for one capture at a time, **compressed**, for about a minute. Off until the setting "capture the pages" is checked (*proposed*).
+- A frozen, busy or absent service: nothing is recorded, the next run tries again.
+- A refusal is final, unless the site says when to come back (429, `robots.txt` out of order). A failure is tried again, later each time, 5 times in all.
+- `wp owark capture run [--limit=N] [--dry-run]` does the same by hand.
+
+## Storing
+
+**Decided** (2026-12-29): the pages are public, so the names need not be secret; a copy must only never be served as HTML without our headers. Hence compressed files with an extension no server knows, in a readable hierarchy, and **every copy of a link is kept**:
+
+```
+uploads/owark/com.example.www/blog-my-article-3f9a1c2e/
+    20261229T183000Z.owark        the page, gzip
+    20261229T183000Z.meta.owark   meta.json, gzip
+```
+
+The reversed host, the path cleaned and shortened, 8 characters of the hash of the whole address, the date and time (UTC). The address is the one asked; where it led is in the metadata. Direct access is also refused by `.htaccess` (**decided** with the deployment).
+
+A table `owark_captures` has one row for each attempt: link, date, outcome, HTTP status, final address, title, file, sizes, hashes, refusal code, date to retry, and the whole `meta.json`.
+
+## Showing
+
+- `?owark_copy=<id>` serves a copy with `Content-Security-Policy: sandbox`, not to be indexed, with a line telling where it comes from and its date.
+- Only while some published content cites the address; an administrator always.
+
+## Uninstalling
+
+*Proposed:* the tables go, **the files stay**: they are archives, and their metadata is beside them.
+
+## Tried (development session, 2026-12-29)
+
+`sh wordpress/tests/real-wordpress/run.sh`: copies, refusals, a failure, a second copy of a link, who may see one, and the scheduled task run by Apache on a page of 8 MB. A copy shown in a browser asked nothing outside and ran no script; the file itself answered 403. *Not tried:* pages of the web, very large pages, a frozen service, multisite, a server which is not Apache.

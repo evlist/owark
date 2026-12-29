@@ -1,0 +1,20 @@
+// SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The site whose pages are copied during the tests.
+import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+
+const pages = {
+	'/robots.txt': [ 200, 'text/plain', 'User-agent: *\nDisallow: /private' ],
+	'/page': [ 200, 'text/html', '<title>A page é</title><style>p{color:red}</style><p onclick="alert(1)">Copied text<a href="https://example.org/">out</a><script>document.title="changed"</script>' ],
+	// A heavy page: 8 MB which do not compress.
+	'/big': [ 200, 'text/html', `<title>Big</title><p>${ randomBytes( 6 * 1024 * 1024 ).toString( 'base64' ) }</p>` ],
+	'/later': [ 429, 'text/html', 'slow down' ],
+};
+
+createServer( ( request, response ) => {
+	const [ status, type, body ] = pages[ request.url ] ?? [ 404, 'text/html', 'no' ];
+	response.writeHead( status, { 'Content-Type': `${ type }; charset=utf-8`, ...( status === 429 && { 'Retry-After': '7200' } ) } );
+	response.end( body );
+} ).listen( 80 );

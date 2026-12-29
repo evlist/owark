@@ -1,0 +1,119 @@
+<?php
+/**
+ * SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The files of the copies. Always compressed, with an extension no server
+ * knows: none of them can be served as a page by mistake.
+ *
+ * @package owark
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Where the copies are in the uploads of the site.
+ */
+class Owark_Storage {
+
+	const PAGE = '.owark';
+	const META = '.meta.owark';
+
+	/**
+	 * Directory of all the copies.
+	 *
+	 * @return string
+	 */
+	public static function root() {
+		return wp_upload_dir( null, false )['basedir'] . '/owark';
+	}
+
+	/**
+	 * Directory of an address, relative to the root: reversed host, then path.
+	 *
+	 * @param string $url Address as kept in the queue.
+	 * @return string
+	 */
+	public static function directory( $url ) {
+		$parts = wp_parse_url( $url );
+		$host  = implode( '.', array_reverse( explode( '.', strtolower( (string) ( $parts['host'] ?? '' ) ) ) ) );
+		$host  = trim( preg_replace( array( '/[^a-z0-9.-]+/', '/\.{2,}/' ), array( '-', '.' ), $host ), '.-' );
+		if ( isset( $parts['port'] ) ) {
+			$host .= '_' . (int) $parts['port'];
+		}
+		$slug = strtolower( rawurldecode( (string) ( $parts['path'] ?? '' ) ) );
+		$slug = trim( substr( trim( preg_replace( '/[^a-z0-9]+/', '-', remove_accents( $slug ) ), '-' ), 0, 80 ), '-' );
+		return ( '' === $host ? 'unknown' : substr( $host, 0, 100 ) ) . '/'
+			. ( '' === $slug ? 'index' : $slug ) . '-' . substr( hash( 'sha256', $url ), 0, 8 );
+	}
+
+	/**
+	 * Writes a copy and its metadata.
+	 *
+	 * @param string $url  Address.
+	 * @param string $page Page, gzip.
+	 * @param array  $meta Metadata of the capture.
+	 * @return string|WP_Error Name of the copy, relative to the root, without extension.
+	 */
+	public static function write( $url, $page, array $meta ) {
+		$root      = self::root();
+		$directory = self::directory( $url );
+		if ( ! wp_mkdir_p( $root . '/' . $directory ) ) {
+			return new WP_Error( 'owark_storage', 'the directory of the copies cannot be created' );
+		}
+		self::protect( $root );
+		$stamp = gmdate( 'Ymd\THis\Z' );
+		$name  = $directory . '/' . $stamp;
+		$i     = 1;
+		while ( file_exists( $root . '/' . $name . self::PAGE ) ) {
+			$name = $directory . '/' . $stamp . '-' . ( ++$i );
+		}
+		$written = self::put( $root . '/' . $name . self::PAGE, $page )
+			&& self::put( $root . '/' . $name . self::META, gzencode( wp_json_encode( $meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ) );
+		return $written ? $name : new WP_Error( 'owark_storage', 'the copy cannot be written' );
+	}
+
+	/**
+	 * The HTML of a copy.
+	 *
+	 * @param string $name Name given by write().
+	 * @return string|null
+	 */
+	public static function read( $name ) {
+		$file = self::root() . '/' . $name . self::PAGE;
+		if ( str_contains( $name, '..' ) || ! is_readable( $file ) ) {
+			return null;
+		}
+		$html = gzdecode( file_get_contents( $file ) );
+		return false === $html ? null : $html;
+	}
+
+	/**
+	 * Refuses direct access where the server reads .htaccess.
+	 *
+	 * @param string $root Directory of the copies.
+	 */
+	private static function protect( $root ) {
+		if ( ! file_exists( $root . '/.htaccess' ) ) {
+			self::put( $root . '/.htaccess', "Require all denied\n" );
+		}
+		if ( ! file_exists( $root . '/index.php' ) ) {
+			self::put( $root . '/index.php', "<?php\n// Silence is golden.\n" );
+		}
+	}
+
+	/**
+	 * Writes a whole file or nothing.
+	 *
+	 * @param string $file    Path.
+	 * @param string $content Content.
+	 * @return bool
+	 */
+	private static function put( $file, $content ) {
+		$temporary = $file . '.part';
+		if ( file_put_contents( $temporary, $content ) !== strlen( $content ) ) {
+			return false;
+		}
+		return rename( $temporary, $file );
+	}
+}

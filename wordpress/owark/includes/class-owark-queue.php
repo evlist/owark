@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Queue {
 
-	const SCHEMA        = 1;
+	const SCHEMA        = 2;
 	const SCHEMA_OPTION = 'owark_schema';
 	const STATE_PENDING = 'pending';
 	const TYPE_POST     = 'post';
@@ -56,6 +56,8 @@ class Owark_Queue {
 				url_hash char(64) NOT NULL,
 				url text NOT NULL,
 				state varchar(20) NOT NULL,
+				attempts tinyint unsigned NOT NULL DEFAULT 0,
+				next_try datetime NULL,
 				created datetime NOT NULL,
 				PRIMARY KEY  (id),
 				UNIQUE KEY url_hash (url_hash),
@@ -69,6 +71,29 @@ class Owark_Queue {
 				object_id bigint(20) unsigned NOT NULL,
 				PRIMARY KEY  (link_id,object_type,object_id),
 				KEY object (object_type,object_id)
+			) $collate;"
+		);
+		$captures = Owark_Captures::table();
+		dbDelta(
+			"CREATE TABLE $captures (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				link_id bigint(20) unsigned NOT NULL,
+				captured datetime NOT NULL,
+				outcome varchar(10) NOT NULL,
+				http_status smallint unsigned NOT NULL,
+				final_url text NOT NULL,
+				title text NOT NULL,
+				file varchar(255) NOT NULL,
+				size bigint(20) unsigned NOT NULL,
+				sha256 char(64) NOT NULL,
+				uncompressed_size bigint(20) unsigned NOT NULL,
+				code varchar(40) NOT NULL,
+				retry_at datetime NULL,
+				error text NOT NULL,
+				meta longtext NOT NULL,
+				PRIMARY KEY  (id),
+				KEY link (link_id),
+				KEY outcome (outcome)
 			) $collate;"
 		);
 		update_option( self::SCHEMA_OPTION, self::SCHEMA, true );
@@ -90,7 +115,11 @@ class Owark_Queue {
 		global $wpdb;
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::links_table() ) );
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::citations_table() ) );
+		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', Owark_Captures::table() ) );
 		delete_option( self::SCHEMA_OPTION );
+		delete_option( 'owark_problem' );
+		delete_option( 'owark_lock' );
+		wp_clear_scheduled_hook( 'owark_capture' );
 		delete_option( Owark_Settings::OPTION );
 	}
 
@@ -189,19 +218,90 @@ class Owark_Queue {
 					'object_id'   => $id,
 				)
 			);
-			// What nothing cites and was never archived is forgotten.
-			$wpdb->query(
-				$wpdb->prepare(
-					'DELETE FROM %i WHERE id = %d AND state = %s AND NOT EXISTS (SELECT 1 FROM %i WHERE link_id = %d)',
-					self::links_table(),
-					$link_id,
-					self::STATE_PENDING,
-					self::citations_table(),
-					$link_id
-				)
-			);
+			self::forget_if_unused( $link_id );
 		}
 		return $changes;
+	}
+
+	/**
+	 * What nothing cites and was never copied is forgotten.
+	 *
+	 * @param int $link_id Link.
+	 */
+	private static function forget_if_unused( $link_id ) {
+		global $wpdb;
+		if ( self::is_cited( $link_id ) ) {
+			return;
+		}
+		$copies = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE link_id = %d AND file <> %s', Owark_Captures::table(), $link_id, '' ) );
+		if ( ! $copies ) {
+			$wpdb->delete( Owark_Captures::table(), array( 'link_id' => $link_id ) );
+			$wpdb->delete( self::links_table(), array( 'id' => $link_id ) );
+		}
+	}
+
+	/**
+	 * Whether some content cites a link now.
+	 *
+	 * @param int $link_id Link.
+	 * @return bool
+	 */
+	public static function is_cited( $link_id ) {
+		global $wpdb;
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE link_id = %d', self::citations_table(), $link_id ) );
+	}
+
+	/**
+	 * The addresses to capture now.
+	 *
+	 * @param int $limit How many.
+	 * @return object[] With id, url, attempts.
+	 */
+	public static function due( $limit ) {
+		global $wpdb;
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT id, url, attempts FROM %i l WHERE state = %s AND (next_try IS NULL OR next_try <= %s)
+					AND EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id) ORDER BY next_try, id LIMIT %d',
+				self::links_table(),
+				self::STATE_PENDING,
+				current_time( 'mysql', true ),
+				self::citations_table(),
+				$limit
+			)
+		);
+	}
+
+	/**
+	 * Moves a link.
+	 *
+	 * @param int         $id       Link.
+	 * @param string      $state    New state.
+	 * @param int         $attempts Attempts so far.
+	 * @param string|null $next     Not before, GMT.
+	 */
+	public static function set_state( $id, $state, $attempts, $next ) {
+		global $wpdb;
+		$wpdb->update(
+			self::links_table(),
+			array(
+				'state'    => $state,
+				'attempts' => $attempts,
+				'next_try' => $next,
+			),
+			array( 'id' => $id )
+		);
+	}
+
+	/**
+	 * How many links are in each state.
+	 *
+	 * @return array State => number.
+	 */
+	public static function states() {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT state, COUNT(*) AS number FROM %i GROUP BY state', self::links_table() ) );
+		return array_map( 'intval', wp_list_pluck( $rows, 'number', 'state' ) );
 	}
 
 	/**

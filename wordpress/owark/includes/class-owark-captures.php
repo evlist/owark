@@ -1,0 +1,135 @@
+<?php
+/**
+ * SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * One row for each attempt to copy an address, and what it means for the link.
+ *
+ * @package owark
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The table of the captures.
+ */
+class Owark_Captures {
+
+	const OK           = 'ok';
+	const REFUSED      = 'refused';
+	const ERROR        = 'error';
+	const MAX_ATTEMPTS = 5;
+
+	/**
+	 * Name of the table.
+	 *
+	 * @return string
+	 */
+	public static function table() {
+		global $wpdb;
+		return $wpdb->prefix . 'owark_captures';
+	}
+
+	/**
+	 * Records an attempt and moves the link accordingly.
+	 *
+	 * @param object $link     Row of the queue: id, url, attempts.
+	 * @param array  $meta     Metadata given by the service.
+	 * @param string $file     Name of the copy, empty without one.
+	 * @return string Outcome.
+	 */
+	public static function record( $link, array $meta, $file = '' ) {
+		global $wpdb;
+		$refusal = is_array( $meta['refusal'] ?? null ) ? $meta['refusal'] : array();
+		$error   = (string) ( $meta['error'] ?? '' );
+		$outcome = $refusal ? self::REFUSED : ( '' === $error && '' !== $file ? self::OK : self::ERROR );
+		$retry   = self::mysql_date( $refusal['retryAt'] ?? null );
+		$page    = $meta['files']['page.html.gz'] ?? array();
+		$wpdb->insert(
+			self::table(),
+			array(
+				'link_id'           => $link->id,
+				'captured'          => current_time( 'mysql', true ),
+				'outcome'           => $outcome,
+				'http_status'       => (int) ( $meta['status'] ?? 0 ),
+				'final_url'         => (string) ( $meta['final'] ?? '' ),
+				'title'             => (string) ( $meta['title'] ?? '' ),
+				'file'              => $file,
+				'size'              => (int) ( $page['size'] ?? 0 ),
+				'sha256'            => (string) ( $page['sha256'] ?? '' ),
+				'uncompressed_size' => (int) ( $page['uncompressed']['size'] ?? 0 ),
+				'code'              => (string) ( $refusal['code'] ?? '' ),
+				'retry_at'          => $retry,
+				'error'             => $error,
+				'meta'              => wp_json_encode( $meta ),
+			)
+		);
+
+		$attempts = self::OK === $outcome ? 0 : (int) $link->attempts + 1;
+		$next     = null;
+		if ( self::OK === $outcome ) {
+			$state = 'archived';
+		} elseif ( self::REFUSED === $outcome ) {
+			// Final, unless the site says when to come back.
+			$comes_back = in_array( $refusal['code'] ?? '', array( 'http.429', 'robots.unavailable' ), true );
+			$state      = $comes_back && $attempts < self::MAX_ATTEMPTS ? Owark_Queue::STATE_PENDING : 'refused';
+			if ( Owark_Queue::STATE_PENDING === $state ) {
+				$next = $retry ? $retry : gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS );
+			}
+		} else {
+			$state = $attempts < self::MAX_ATTEMPTS ? Owark_Queue::STATE_PENDING : 'failed';
+			if ( Owark_Queue::STATE_PENDING === $state ) {
+				$next = gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS * 2 ** ( $attempts - 1 ) );
+			}
+		}
+		Owark_Queue::set_state( $link->id, $state, $attempts, $next );
+		return $outcome;
+	}
+
+	/**
+	 * A date of the service for the database.
+	 *
+	 * @param mixed $date ISO 8601, or nothing.
+	 * @return string|null
+	 */
+	private static function mysql_date( $date ) {
+		$time = is_string( $date ) ? strtotime( $date ) : false;
+		return false === $time ? null : gmdate( 'Y-m-d H:i:s', $time );
+	}
+
+	/**
+	 * One row.
+	 *
+	 * @param int $id Identifier.
+	 * @return object|null
+	 */
+	public static function get( $id ) {
+		global $wpdb;
+		return $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT c.*, l.url FROM %i c INNER JOIN %i l ON l.id = c.link_id WHERE c.id = %d',
+				self::table(),
+				Owark_Queue::links_table(),
+				$id
+			)
+		);
+	}
+
+	/**
+	 * The last attempts.
+	 *
+	 * @param int $limit How many.
+	 * @return object[]
+	 */
+	public static function latest( $limit ) {
+		global $wpdb;
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT c.id, c.captured, c.outcome, c.code, c.error, l.url FROM %i c INNER JOIN %i l ON l.id = c.link_id ORDER BY c.id DESC LIMIT %d',
+				self::table(),
+				Owark_Queue::links_table(),
+				$limit
+			)
+		);
+	}
+}

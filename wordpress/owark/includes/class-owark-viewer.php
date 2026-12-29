@@ -1,0 +1,101 @@
+<?php
+/**
+ * SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Shows a copy. Nothing in it may run or act: it is what a third party wrote,
+ * served from the address of the site.
+ *
+ * @package owark
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Answers ?owark_copy=<id>.
+ */
+class Owark_Viewer {
+
+	const PARAMETER = 'owark_copy';
+
+	/**
+	 * No script, no form, no request outside: only what the copy holds.
+	 */
+	const POLICY = "sandbox allow-top-navigation-by-user-activation; default-src 'none'; img-src data:; style-src 'unsafe-inline' data:; font-src data:; media-src data:; frame-src data:; form-action 'none'; base-uri 'none'";
+
+	/**
+	 * Hooks.
+	 */
+	public static function register() {
+		add_action( 'template_redirect', array( __CLASS__, 'serve' ), 0 );
+	}
+
+	/**
+	 * Address of a copy.
+	 *
+	 * @param int $id Capture.
+	 * @return string
+	 */
+	public static function address( $id ) {
+		return add_query_arg( self::PARAMETER, (int) $id, home_url( '/' ) );
+	}
+
+	/**
+	 * The capture that may be shown to the current visitor.
+	 *
+	 * @param int $id Capture.
+	 * @return object|null
+	 */
+	public static function visible( $id ) {
+		$capture = Owark_Captures::get( $id );
+		if ( ! $capture || '' === $capture->file ) {
+			return null;
+		}
+		return Owark_Queue::is_cited( $capture->link_id ) || current_user_can( 'manage_options' ) ? $capture : null;
+	}
+
+	/**
+	 * The page sent: the copy, and where it comes from.
+	 *
+	 * @param object $capture Row of the capture.
+	 * @param string $html    Content of the copy.
+	 * @return string
+	 */
+	public static function page( $capture, $html ) {
+		$notice = sprintf(
+			/* translators: 1: address, 2: date. */
+			esc_html__( 'Copy of %1$s made on %2$s.', 'owark' ),
+			'<a style="color:#9cf" href="' . esc_url( $capture->url ) . '">' . esc_html( $capture->url ) . '</a>',
+			esc_html( mysql2date( get_option( 'date_format' ), $capture->captured ) )
+		);
+		// At the end, where the parser puts it in the body whatever the page.
+		return $html . '<div style="all:initial;display:block;position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:8px 12px;background:#222;color:#fff;font:14px sans-serif;overflow-wrap:anywhere">' . $notice . '</div>';
+	}
+
+	/**
+	 * Sends a copy when one is asked.
+	 */
+	public static function serve() {
+		$id = filter_input( INPUT_GET, self::PARAMETER, FILTER_VALIDATE_INT );
+		if ( null === $id ) {
+			return;
+		}
+		$capture = false === $id ? null : self::visible( $id );
+		$html    = $capture ? Owark_Storage::read( $capture->file ) : null;
+		if ( null === $html ) {
+			global $wp_query;
+			$wp_query->set_404();
+			status_header( 404 );
+			return;
+		}
+		status_header( 200 );
+		header( 'Content-Type: text/html; charset=utf-8' );
+		header( 'Content-Security-Policy: ' . self::POLICY );
+		header( 'X-Content-Type-Options: nosniff' );
+		header( 'X-Robots-Tag: noindex, noarchive' );
+		header( 'Referrer-Policy: no-referrer' );
+		// The copy is HTML as a third party wrote it: the policy above is what holds it.
+		echo self::page( $capture, $html );
+		exit;
+	}
+}

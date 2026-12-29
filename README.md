@@ -11,7 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 Keep copies of the web pages a site links to, so that a dead link still has something to show.
 
-This is a rewrite. **The capture command and its service are coded**, with the respect of refusals (network not isolated yet); the WordPress plugin only collects the links so far. The 2011-2020 WordPress plugin is in the history of this repository (last commit `160a4e7`); do not install it, it is not safe.
+This is a rewrite. **The capture command and its service are coded**, with the respect of refusals (network not isolated yet); the WordPress plugin captures, stores and shows the copies, not yet tried on a site. The 2011-2020 WordPress plugin is in the history of this repository (last commit `160a4e7`); do not install it, it is not safe.
 
 | Directory | Content |
 |---|---|

@@ -27,6 +27,7 @@ class Owark_Settings {
 			'post_types'     => array( 'post', 'page' ),
 			'comments'       => false,
 			'comment_author' => false,
+			'capture'        => false,
 			'excluded'       => (string) wp_parse_url( home_url(), PHP_URL_HOST ),
 			'socket'         => '/run/owark/owark.sock',
 		);
@@ -79,6 +80,7 @@ class Owark_Settings {
 			'post_types'     => array_values( array_intersect( $types, array_keys( self::choosable_types() ) ) ),
 			'comments'       => ! empty( $input['comments'] ),
 			'comment_author' => ! empty( $input['comment_author'] ),
+			'capture'        => ! empty( $input['capture'] ),
 			'excluded'       => implode( "\n", array_unique( $excluded ) ),
 			'socket'         => $socket,
 		);
@@ -122,13 +124,26 @@ class Owark_Settings {
 				<?php
 				/* translators: %d: number of addresses. */
 				echo esc_html( sprintf( _n( '%d address to archive.', '%d addresses to archive.', $counts['links'], 'owark' ), $counts['links'] ) );
-				echo ' ';
-				esc_html_e( 'Nothing is captured yet by this version.', 'owark' );
+				foreach ( Owark_Queue::states() as $state => $number ) {
+					echo ' ' . esc_html( $state . ': ' . $number . '.' );
+				}
 				?>
 			</p>
+			<?php if ( get_option( Owark_Runner::PROBLEM ) ) : ?>
+				<div class="notice notice-warning inline"><p><?php echo esc_html( get_option( Owark_Runner::PROBLEM ) ); ?></p></div>
+			<?php endif; ?>
 			<form method="post" action="options.php">
 				<?php settings_fields( 'owark' ); ?>
 				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Capture', 'owark' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[capture]" value="1" <?php checked( $settings['capture'] ); ?>>
+								<?php esc_html_e( 'Capture the pages, a few every fifteen minutes', 'owark' ); ?>
+							</label>
+						</td>
+					</tr>
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Archive the links of', 'owark' ); ?></th>
 						<td>

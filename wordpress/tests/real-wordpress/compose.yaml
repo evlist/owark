@@ -31,6 +31,7 @@ services:
       - site:/var/www/html
       - ../../owark:/var/www/html/wp-content/plugins/owark:ro
       - .:/tests:ro
+      - socket:/run/owark:ro
 
   cli:
     image: wordpress:cli-php8.3
@@ -42,5 +43,34 @@ services:
     profiles:
       - cli
 
+  # The capture service of the repository (built by run.sh), and a site to copy.
+  capture:
+    image: owark-capture
+    command: ["serve"]
+    environment:
+      OWARK_SOCKET_GID: "33"
+      OWARK_SITE_DELAY: "0"
+    group_add:
+      - "33"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=../../../singlefile_container/seccomp.json
+    shm_size: 512m
+    init: true
+    volumes:
+      - socket:/run/owark
+
+  web:
+    image: owark-capture
+    entrypoint: ["node", "/web.mjs"]
+    volumes:
+      - ./web.mjs:/web.mjs:ro
+
 volumes:
   site:
+  socket:

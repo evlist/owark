@@ -24,14 +24,30 @@ require __DIR__ . '/includes/class-owark-settings.php';
 require __DIR__ . '/includes/class-owark-links.php';
 require __DIR__ . '/includes/class-owark-queue.php';
 require __DIR__ . '/includes/class-owark-collector.php';
+require __DIR__ . '/includes/class-owark-captures.php';
+require __DIR__ . '/includes/class-owark-tar.php';
+require __DIR__ . '/includes/class-owark-service.php';
+require __DIR__ . '/includes/class-owark-storage.php';
+require __DIR__ . '/includes/class-owark-runner.php';
+require __DIR__ . '/includes/class-owark-viewer.php';
 
 register_activation_hook( __FILE__, array( 'Owark_Queue', 'install' ) );
 add_action( 'plugins_loaded', array( 'Owark_Queue', 'maybe_install' ) );
 add_action( 'admin_init', array( 'Owark_Settings', 'register' ) );
 add_action( 'admin_menu', array( 'Owark_Settings', 'add_page' ) );
 Owark_Collector::register();
+Owark_Runner::register();
+Owark_Viewer::register();
+register_deactivation_hook(
+	__FILE__,
+	static function () {
+		wp_clear_scheduled_hook( Owark_Runner::EVENT );
+	}
+);
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require __DIR__ . '/includes/class-owark-cli.php';
+	require __DIR__ . '/includes/class-owark-capture-cli.php';
 	WP_CLI::add_command( 'owark links', 'Owark_CLI' );
+	WP_CLI::add_command( 'owark capture', 'Owark_Capture_CLI' );
 }

@@ -9,6 +9,18 @@
 		<!-- The plugin has tables of its own, for which WordPress has no API. -->
 		<exclude name="WordPress.DB.DirectDatabaseQuery"/>
 	</rule>
+	<!-- cURL is set through the hook of the HTTP API, to reach a Unix socket. -->
+	<rule ref="WordPress.WP.AlternativeFunctions.curl_curl_setopt">
+		<exclude-pattern>*/class-owark-service.php</exclude-pattern>
+	</rule>
+	<!-- The copies are written whole, then renamed, also from WP-Cron. -->
+	<rule ref="WordPress.WP.AlternativeFunctions">
+		<exclude-pattern>*/class-owark-storage.php</exclude-pattern>
+	</rule>
+	<!-- The viewer sends the HTML of a third party as it is: its headers are what hold it. -->
+	<rule ref="WordPress.Security.EscapeOutput.OutputNotEscaped">
+		<exclude-pattern>*/class-owark-viewer.php</exclude-pattern>
+	</rule>
 	<rule ref="WordPress.WP.I18n">
 		<properties>
 			<property name="text_domain" type="array"><element value="owark"/></property>
