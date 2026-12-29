@@ -18,6 +18,7 @@ class Owark_Tools {
 
 	const PAGE     = 'owark-captures';
 	const ACTION   = 'owark_collect';
+	const PURGE    = 'owark_purge';
 	const PER_PAGE = 50;
 
 	/**
@@ -26,6 +27,7 @@ class Owark_Tools {
 	public static function register() {
 		add_action( 'admin_menu', array( __CLASS__, 'add_page' ) );
 		add_action( 'admin_post_' . self::ACTION, array( __CLASS__, 'collect' ) );
+		add_action( 'admin_post_' . self::PURGE, array( __CLASS__, 'purge' ) );
 	}
 
 	/**
@@ -46,6 +48,19 @@ class Owark_Tools {
 		Owark_Collection::start();
 		Owark_Collection::step( 10 );
 		wp_safe_redirect( admin_url( 'tools.php?page=' . self::PAGE ) );
+		exit;
+	}
+
+	/**
+	 * The red button.
+	 */
+	public static function purge() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'owark' ), 403 );
+		}
+		check_admin_referer( self::PURGE );
+		$copies = Owark_Captures::purge();
+		wp_safe_redirect( add_query_arg( 'purged', null === $copies ? 'busy' : $copies, admin_url( 'tools.php?page=' . self::PAGE ) ) );
 		exit;
 	}
 
@@ -110,9 +125,20 @@ class Owark_Tools {
 		$rows   = Owark_Queue::listing( $state, self::PER_PAGE, ( $paged - 1 ) * self::PER_PAGE );
 		$base   = admin_url( 'tools.php?page=' . self::PAGE );
 		$run    = Owark_Collection::progress();
+		$purged = (string) filter_input( INPUT_GET, 'purged' );
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'owark captures', 'owark' ); ?></h1>
+			<?php if ( 'busy' === $purged ) : ?>
+				<div class="notice notice-warning inline"><p><?php esc_html_e( 'A capture is under way: nothing was erased. Try again in a few minutes.', 'owark' ); ?></p></div>
+			<?php elseif ( ctype_digit( $purged ) ) : ?>
+				<div class="notice notice-success inline"><p>
+					<?php
+					/* translators: %d: copies erased. */
+					echo esc_html( sprintf( _n( '%d copy erased.', '%d copies erased.', (int) $purged, 'owark' ), (int) $purged ) );
+					?>
+				</p></div>
+			<?php endif; ?>
 			<?php if ( get_option( Owark_Runner::PROBLEM ) ) : ?>
 				<div class="notice notice-warning inline"><p><?php echo esc_html( get_option( Owark_Runner::PROBLEM ) ); ?></p></div>
 			<?php endif; ?>
@@ -189,6 +215,12 @@ class Owark_Tools {
 				)
 			);
 			?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:3em"
+				onsubmit="return confirm( <?php echo esc_attr( wp_json_encode( __( 'Erase ALL the copies and the history of the captures? This cannot be undone. The links stay, and will be captured again.', 'owark' ) ) ); ?> )">
+				<input type="hidden" name="action" value="<?php echo esc_attr( self::PURGE ); ?>">
+				<?php wp_nonce_field( self::PURGE ); ?>
+				<button type="submit" class="button" style="background:#b32d2e;border-color:#b32d2e;color:#fff"><?php esc_html_e( 'Erase all the captures', 'owark' ); ?></button>
+			</form>
 		</div>
 		<?php
 	}

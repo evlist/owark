@@ -124,8 +124,15 @@ class Owark_Runner {
 			++$report[ Owark_Captures::record( $link, $result['meta'], $file ) ];
 		}
 		update_option( self::PROBLEM, $report['problem'], false );
-		delete_option( self::LOCK );
+		self::unlock();
 		return $report;
+	}
+
+	/**
+	 * Lets another run take place.
+	 */
+	public static function unlock() {
+		delete_option( self::LOCK );
 	}
 
 	/**
@@ -133,7 +140,7 @@ class Owark_Runner {
 	 *
 	 * @return bool
 	 */
-	private static function lock() {
+	public static function lock() {
 		if ( add_option( self::LOCK, time(), '', false ) ) {
 			return true;
 		}

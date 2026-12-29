@@ -89,6 +89,30 @@ class Owark_Storage {
 	}
 
 	/**
+	 * Removes the files of all the copies, and nothing else.
+	 */
+	public static function purge() {
+		$root = self::root();
+		if ( ! is_dir( $root ) ) {
+			return;
+		}
+		$found = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS ),
+			RecursiveIteratorIterator::CHILD_FIRST
+		);
+		foreach ( $found as $file ) {
+			if ( $file->isDir() && ! $file->isLink() ) {
+				// Only goes when empty.
+				if ( ! ( new FilesystemIterator( $file->getPathname() ) )->valid() ) {
+					rmdir( $file->getPathname() );
+				}
+			} elseif ( preg_match( '/\.owark(\.part)?$/', $file->getFilename() ) ) {
+				unlink( $file->getPathname() );
+			}
+		}
+	}
+
+	/**
 	 * Refuses direct access where the server reads .htaccess.
 	 *
 	 * @param string $root Directory of the copies.

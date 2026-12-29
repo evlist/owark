@@ -9,6 +9,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
+import { installConsent } from './consent.mjs';
 import { checkAnswer, checkPage, PRODUCT, robotsChecker } from './refusal.mjs';
 import { install, singleFileVersion } from './singlefile.mjs';
 
@@ -120,6 +121,7 @@ async function visit( browser, target, settings, meta, inspect ) {
 		acceptDownloads: false,
 	} );
 	const page = await context.newPage();
+	const answerBanner = await installConsent( page );
 	const cdp = await context.newCDPSession( page );
 	const collect = await install( cdp, meta.requested, resourceFilter( target, settings.fileRoot ) );
 	const stopped = isFile
@@ -166,6 +168,10 @@ async function visit( browser, target, settings, meta, inspect ) {
 	meta.final = page.url();
 	await check();
 
+	meta.consent = await answerBanner();
+	if ( meta.consent ) {
+		await settle( page );
+	}
 	await scrollThrough( page );
 	await settle( page );
 	await inspect?.( page );
@@ -213,6 +219,7 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 		versions: { owark: version, singlefile: singleFileVersion, chromium: null },
 		files: {},
 		visited: [],
+		consent: null,
 		refusal: null,
 		error: null,
 	};

@@ -368,6 +368,29 @@ class Owark_Queue {
 	}
 
 	/**
+	 * Makes every copy wanted wait again, and forgets what no article cites any
+	 * more: it was only kept for its copy.
+	 */
+	public static function reset_targets() {
+		global $wpdb;
+		$wpdb->query(
+			$wpdb->prepare(
+				'DELETE t FROM %i t LEFT JOIN %i c ON c.link_id = t.link_id AND c.post_id = t.post_id WHERE c.link_id IS NULL',
+				self::targets_table(),
+				self::citations_table()
+			)
+		);
+		$wpdb->query(
+			$wpdb->prepare(
+				'DELETE l FROM %i l LEFT JOIN %i c ON c.link_id = l.id WHERE c.link_id IS NULL',
+				self::links_table(),
+				self::citations_table()
+			)
+		);
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET state = %s, attempts = 0, next_try = NULL, capture_id = 0', self::targets_table(), self::STATE_PENDING ) );
+	}
+
+	/**
 	 * How many copies wanted are in each state.
 	 *
 	 * @return array State => number.

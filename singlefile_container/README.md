@@ -80,6 +80,10 @@ The command announces itself as `owark/1.9 (+https://github.com/evlist/owark)` a
 
 **The network is not isolated yet** (slice 004): the container reaches whatever the host's default Docker network reaches, internal addresses included. Capture only addresses you trust.
 
+## Cookie banners
+
+Before the page is collected, the banners [autoconsent](https://github.com/duckduckgo/autoconsent) (MPL-2.0) knows are answered **with a refusal**; `consent` of `meta.json` tells which one and whether it worked ([slice 013](../docs/slices/013-cookie-banners-and-purge.md)). Others stay in the copy.
+
 ## Settings (environment variables)
 
 | Name | Default | Meaning |

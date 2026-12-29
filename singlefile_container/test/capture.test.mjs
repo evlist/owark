@@ -54,6 +54,19 @@ const pages = () => ( {
 				if ( entry.isIntersecting ) { io.src = io.dataset.src; }
 			} ).observe( io );
 		</script>` ],
+	// The banner of CookieScript, as far as autoconsent looks at it.
+	'/banner': [ 'text/html', `<!doctype html><title>Banner</title><p id="state">BEHIND</p>
+		<script>
+			addEventListener( 'load', () => {
+				document.body.insertAdjacentHTML( 'beforeend', '<div id="cookiescript_injected" style="position:fixed;inset:20%;background:#fff">CONSENT-BANNER<button id="cookiescript_reject">Reject all</button><button id="cookiescript_accept">Accept all</button></div>' );
+				for ( const answer of [ 'reject', 'accept' ] ) {
+					document.getElementById( 'cookiescript_' + answer ).onclick = () => {
+						state.textContent = 'ANSWERED-' + answer;
+						cookiescript_injected.remove();
+					};
+				}
+			} );
+		</script>` ],
 	'/frame': [ 'text/html', '<p>SAME-SITE-FRAME</p>' ],
 	'/other-frame': [ 'text/html', '<p>OTHER-SITE-FRAME</p>' ],
 	'/latin': [ 'text/html', Buffer.from( '<meta http-equiv="content-type" content="text/html; charset=iso-8859-1"><p>été à côté</p>', 'latin1' ) ],
@@ -172,6 +185,15 @@ describe( 'a page of the web', () => {
 		assert.ok( renderers.length > 0 );
 		assert.deepEqual( [ ...new Set( renderers.map( ( p ) => p.seccomp ) ) ], [ '2' ] );
 	} );
+} );
+
+test( 'a cookie banner is answered with a refusal', async () => {
+	const { meta, files } = await capture( `${ base }/banner` );
+	const html = String( files[ 'page.html' ] );
+	assert.equal( meta.error, null );
+	assert.deepEqual( meta.consent, { banner: 'cookie-script', refused: true } );
+	assert.match( html, /ANSWERED-reject/ );
+	assert.doesNotMatch( html, /CONSENT-BANNER/ );
 } );
 
 test( 'a screenshot is made when asked', async () => {
