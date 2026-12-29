@@ -18,7 +18,18 @@ The service runs on a server where it can reach the public web and nothing else.
 - The second instance, without network, for the old archives.
 - A **check script**, run from the container, that must fail to reach the host, a private address, another container and the metadata addresses, and succeed to reach a public site; run again after a restart of Docker and of the machine.
 
-The values of a given server (names, addresses, resolver) are not in this public repository. The firewall and the resolver are decided with the infrastructure conversation before anything is applied.
+## Where things go
+
+**Decided** (2026-12-29):
+
+| What | Where |
+|---|---|
+| Code, parameterized Compose file, check script, `.env.example` with made-up values | this public repository |
+| Values of a server (network names, subnets, paths, resolver) | untracked `.env` and `compose.override.yaml` in the clone on the server, saved with the server's backups |
+| Firewall and resolver configuration | a private repository |
+| Secrets (none before slice 006) | a file of mode 600 |
+
+The check script reads the addresses it must not reach from those values. The isolation must hold even for someone who knows them. The firewall and the resolver are decided with the infrastructure conversation before anything is applied.
 
 ## Tests
 

@@ -5,3 +5,6 @@ vendor/
 node_modules/
 .phpunit.result.cache
 /tmp/
+# The values of a server, and secrets.
+.env
+compose.override.yaml

@@ -21,6 +21,10 @@ Instructions for Claude Code sessions working in this repository.
 ## Rules
 
 - **This repository is public.** No server name, path, address or other detail of Eric's infrastructure, and nothing copied from a private repository.
+  - The code and the Compose files take what depends on a server from variables; `.env.example` holds made-up values only.
+  - The values of a server stay in its untracked `.env` and `compose.override.yaml`; host files (firewall, resolver), and whatever mentions Eric's servers (choices, trial results), go to the private repositories.
+  - A secret is in a file of mode 600, never in a repository, preferably not in an environment variable.
+  - Before every push, search the changes **and the commit messages** for the names, addresses and paths of the servers. No protection may rest on their being unknown.
 - Small vertical slices, test first when practical; document a slice in `docs/slices/` before coding it, and note its dependencies.
 - Every file carries an SPDX header (GPL-3.0-or-later) or is covered by `REUSE.toml`; keep `reuse lint` clean.
 - In `singlefile_container/`: run the tests with `docker compose build && docker compose run --rm -T test`; a bug gets a test that fails without its fix.
