@@ -19,6 +19,7 @@ class Owark_Tools {
 	const PAGE     = 'owark-captures';
 	const ACTION   = 'owark_collect';
 	const PURGE    = 'owark_purge';
+	const AGAIN    = 'owark_again';
 	const PER_PAGE = 50;
 
 	/**
@@ -28,6 +29,7 @@ class Owark_Tools {
 		add_action( 'admin_menu', array( __CLASS__, 'add_page' ) );
 		add_action( 'admin_post_' . self::ACTION, array( __CLASS__, 'collect' ) );
 		add_action( 'admin_post_' . self::PURGE, array( __CLASS__, 'purge' ) );
+		add_action( 'admin_post_' . self::AGAIN, array( __CLASS__, 'again' ) );
 	}
 
 	/**
@@ -64,6 +66,25 @@ class Owark_Tools {
 	}
 
 	/**
+	 * The button of a line.
+	 */
+	public static function again() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'owark' ), 403 );
+		}
+		check_admin_referer( self::AGAIN );
+		$asked = Owark_Queue::capture_again(
+			(int) filter_input( INPUT_POST, 'link_id', FILTER_VALIDATE_INT ),
+			(int) filter_input( INPUT_POST, 'post_id', FILTER_VALIDATE_INT )
+		);
+		// Back to the same filter and page of the list.
+		$back = wp_get_referer();
+		$back = $back ? $back : admin_url( 'tools.php?page=' . self::PAGE );
+		wp_safe_redirect( add_query_arg( 'asked', $asked ? 1 : 0, remove_query_arg( 'purged', $back ) ) );
+		exit;
+	}
+
+	/**
 	 * Names of the states.
 	 *
 	 * @return array State => label.
@@ -88,8 +109,17 @@ class Owark_Tools {
 			return esc_html__( 'Not tried yet', 'owark' );
 		}
 		$lines = array( esc_html( mysql2date( 'Y-m-d H:i', $row->captured ) ) . ( $row->http_status ? ' · HTTP ' . (int) $row->http_status : '' ) );
+		// A redirection may mean the page is gone.
+		if ( '' !== (string) $row->final_url && untrailingslashit( $row->final_url ) !== untrailingslashit( $row->url ) ) {
+			$lines[] = '<strong>' . esc_html__( 'Arrived at:', 'owark' ) . '</strong> <a href="' . esc_url( $row->final_url ) . '" target="_blank" rel="noopener noreferrer" style="word-break:break-all">' . esc_html( $row->final_url ) . '</a>';
+		}
 		if ( $row->file ) {
 			$lines[] = '<a href="' . esc_url( Owark_Viewer::address( $row->capture_id ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'See the copy', 'owark' ) . '</a>';
+		} else {
+			$previous = Owark_Captures::copy_of( $row->link_id );
+			if ( $previous ) {
+				$lines[] = '<a href="' . esc_url( Owark_Viewer::address( $previous ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'See an earlier copy of this link', 'owark' ) . '</a>';
+			}
 		}
 		$meta    = json_decode( (string) $row->meta, true );
 		$refusal = is_array( $meta['refusal'] ?? null ) ? $meta['refusal'] : array();
@@ -101,7 +131,9 @@ class Owark_Tools {
 		} elseif ( '' !== (string) $row->error ) {
 			$lines[] = esc_html( $row->error );
 		}
-		if ( 'pending' === $row->state && $row->next_try ) {
+		if ( 'pending' === $row->state && Owark_Queue::ASKED === $row->next_try ) {
+			$lines[] = '<em>' . esc_html__( 'Asked again: at the next run', 'owark' ) . '</em>';
+		} elseif ( 'pending' === $row->state && $row->next_try ) {
 			/* translators: %s: date and time, UTC. */
 			$lines[] = esc_html( sprintf( __( 'Again after %s (UTC)', 'owark' ), mysql2date( 'Y-m-d H:i', $row->next_try ) ) );
 		}
@@ -128,6 +160,9 @@ class Owark_Tools {
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'owark captures', 'owark' ); ?></h1>
+			<?php if ( '1' === filter_input( INPUT_GET, 'asked' ) ) : ?>
+				<div class="notice notice-success inline"><p><?php esc_html_e( 'The page will be captured again at the next run.', 'owark' ); ?></p></div>
+			<?php endif; ?>
 			<?php if ( ctype_digit( $purged ) ) : ?>
 				<div class="notice notice-success inline"><p>
 					<?php
@@ -195,7 +230,18 @@ class Owark_Tools {
 									<br><small><?php esc_html_e( 'collected afterwards', 'owark' ); ?></small>
 								<?php endif; ?>
 							</td>
-							<td><?php echo wp_kses_post( self::result( $row ) ); ?></td>
+							<td>
+								<?php echo wp_kses_post( self::result( $row ) ); ?>
+								<?php if ( $row->capture_id && Owark_Queue::ASKED !== $row->next_try ) : ?>
+									<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:4px">
+										<input type="hidden" name="action" value="<?php echo esc_attr( self::AGAIN ); ?>">
+										<input type="hidden" name="link_id" value="<?php echo (int) $row->link_id; ?>">
+										<input type="hidden" name="post_id" value="<?php echo (int) $row->post_id; ?>">
+										<?php wp_nonce_field( self::AGAIN ); ?>
+										<button type="submit" class="button button-small"><?php esc_html_e( 'Capture again', 'owark' ); ?></button>
+									</form>
+								<?php endif; ?>
+							</td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>

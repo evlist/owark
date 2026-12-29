@@ -91,7 +91,7 @@ class Owark_Captures {
 			'capture_id' => $capture,
 		);
 		Owark_Queue::update_target( $target->link_id, $target->post_id, $values );
-		// The links collected afterwards share what was just learnt.
+		// The links collected afterwards share what was just learnt, also those asked again.
 		$wpdb->update(
 			Owark_Queue::targets_table(),
 			$values,

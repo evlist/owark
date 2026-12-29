@@ -34,6 +34,11 @@ class Owark_Queue {
 	const ORIGIN_BACKFILL = 'backfill';
 
 	/**
+	 * Date to try of what was asked again: before all the rest.
+	 */
+	const ASKED = '1970-01-01 00:00:01';
+
+	/**
 	 * Table of the addresses.
 	 *
 	 * @return string
@@ -338,11 +343,12 @@ class Owark_Queue {
 			$wpdb->prepare(
 				'SELECT t.link_id, t.post_id, t.origin, t.attempts, l.url FROM %i t INNER JOIN %i l ON l.id = t.link_id
 					WHERE t.state = %s AND (t.next_try IS NULL OR t.next_try <= %s)
-					ORDER BY (t.origin = %s) DESC, t.next_try, t.created DESC, t.link_id LIMIT %d',
+					ORDER BY COALESCE(t.next_try = %s, 0) DESC, (t.origin = %s) DESC, t.next_try, t.created DESC, t.link_id LIMIT %d',
 				self::targets_table(),
 				self::links_table(),
 				self::STATE_PENDING,
 				current_time( 'mysql', true ),
+				self::ASKED,
 				self::ORIGIN_EVENT,
 				$limit
 			)
@@ -366,6 +372,39 @@ class Owark_Queue {
 				'post_id' => $post_id,
 			)
 		);
+	}
+
+	/**
+	 * Asks for a new copy. The articles which share the present one will share
+	 * the new one. The files already made are kept.
+	 *
+	 * @param int $link_id Link.
+	 * @param int $post_id Article.
+	 * @return bool False if nothing is wanted for them.
+	 */
+	public static function capture_again( $link_id, $post_id ) {
+		global $wpdb;
+		$capture = $wpdb->get_var( $wpdb->prepare( 'SELECT capture_id FROM %i WHERE link_id = %d AND post_id = %d', self::targets_table(), $link_id, $post_id ) );
+		if ( null === $capture ) {
+			return false;
+		}
+		$values = array(
+			'state'    => self::STATE_PENDING,
+			'attempts' => 0,
+			'next_try' => self::ASKED,
+		);
+		self::update_target( $link_id, $post_id, $values );
+		if ( (int) $capture ) {
+			$wpdb->update(
+				self::targets_table(),
+				$values,
+				array(
+					'link_id'    => $link_id,
+					'capture_id' => (int) $capture,
+				)
+			);
+		}
+		return true;
 	}
 
 	/**

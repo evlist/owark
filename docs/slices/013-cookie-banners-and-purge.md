@@ -16,6 +16,10 @@ A banner drawn when the page loads stays in the copy, where no script can close 
 - `meta.json` tells what was done: `consent`, with the banner tool recognised and whether the refusal succeeded.
 - A banner no rule knows is recognised by what it says, and refused when it has a button which refuses (autoconsent's heuristic, at its most careful level). Without such a button it stays in the copy.
 
+## One line captured again
+
+Asked on 2026-12-29: a button on each line already tried. It goes before all the rest. The former files are kept; the articles which shared a copy share the new one. The line shows **where the capture arrived** when it differs from the link: a redirection may mean the page is gone.
+
 ## The plugin erases the captures
 
 A red button on the page under Tools, confirmed, erases **all** the copies, their files and the history of the attempts. The links and the articles stay: they are captured again.

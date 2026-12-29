@@ -79,6 +79,16 @@ wp_update_post( array( 'ID' => $other, 'post_content' => '<p>gone</p>' ) );
 wp_update_post( array( 'ID' => $other, 'post_content' => '<a href="http://web/page">back</a>' ) );
 $check( 'never twice for the same article', array( 'archived', (string) $second->id, array() ), array( $target( 'http://web/page', $other )->state, $target( 'http://web/page', $other )->capture_id, Owark_Queue::due( 10 ) ) );
 
+// Asked again.
+$mine = $target( 'http://web/page', $other );
+$check( 'asks again', true, Owark_Queue::capture_again( $mine->link_id, $other ) );
+$check( 'before all the rest', array( (string) $other, 'archived' ), array( Owark_Queue::due( 1 )[0]->post_id, $target( 'http://web/page', $post )->state ) );
+Owark_Runner::run( 1 );
+$third = $last( 'http://web/page' );
+$check( 'a new copy, the former one kept', array( (string) $third->id, true, true ), array( $target( 'http://web/page', $other )->capture_id, $third->id > $second->id, file_exists( "$root/{$second->file}.owark" ) ) );
+$second = $third;
+$check( 'nothing to ask for an unknown line', false, Owark_Queue::capture_again( 999999, 1 ) );
+
 // Collected afterwards: one copy serves all.
 $old = array();
 foreach ( array( 'a', 'b' ) as $name ) {
@@ -93,6 +103,13 @@ $check( 'an existing copy is taken', array( 'archived', (string) $second->id, 'b
 Owark_Runner::run( 10 );
 $check( 'one capture for the two old articles', array( 1, 'archived', 'archived' ), array( $copies( 'http://web/page?old' ), $target( 'http://web/page?old', $old[0] )->state, $target( 'http://web/page?old', $old[1] )->state ) );
 
+// What shared a copy shares the new one.
+$shared = $target( 'http://web/page?old', $old[0] )->capture_id;
+Owark_Queue::capture_again( $target( 'http://web/page?old', $old[0] )->link_id, $old[0] );
+Owark_Runner::run( 1 );
+$renewed = $target( 'http://web/page?old', $old[0] )->capture_id;
+$check( 'one new copy for those which shared one', array( true, $renewed, 'archived' ), array( $renewed !== $shared, $target( 'http://web/page?old', $old[1] )->capture_id, $target( 'http://web/page?old', $old[1] )->state ) );
+
 // Who sees.
 wp_set_current_user( 0 );
 $check( 'no reader yet', null, Owark_Viewer::visible( $copy->id ) );
@@ -104,11 +121,15 @@ require_once ABSPATH . 'wp-admin/includes/admin.php';
 ob_start();
 Owark_Tools::render();
 $html = ob_get_clean();
-$check( 'lists links, articles and results', array( true, true, true, true, true ), array_map( fn( $needle ) => str_contains( $html, $needle ), array( 'http://web/private', 'robots.disallow', 'See the copy', 'collected afterwards', 'owark_collect' ) ) );
+$check( 'lists links, articles and results', array( true, true, true, true, true ), array_map( fn( $needle ) => str_contains( $html, $needle ), array( 'http://web/private', 'robots.disallow', 'See the copy', 'collected afterwards', 'owark_again' ) ) );
 $wpdb->update( "{$wpdb->prefix}owark_captures", array( 'meta' => wp_json_encode( array( 'refusal' => array( 'reason' => '<script>x()</script>' ) ) ) ), array( 'id' => $last( 'http://web/private' )->id ) );
 ob_start();
 Owark_Tools::render();
 $check( 'shows nothing a site wrote unescaped', false, str_contains( ob_get_clean(), '<script>x()' ) );
+$wpdb->update( "{$wpdb->prefix}owark_captures", array( 'final_url' => 'http://web/elsewhere' ), array( 'id' => $last( 'http://web/private' )->id ) );
+ob_start();
+Owark_Tools::render();
+$check( 'tells where a redirection led', true, str_contains( ob_get_clean(), 'http://web/elsewhere' ) );
 wp_set_current_user( 0 );
 ob_start();
 Owark_Tools::render();
