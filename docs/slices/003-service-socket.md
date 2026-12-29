@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 003: the service on a Unix socket
 
-State: **coded on 2026-12-29; 57 tests pass** in the restricted container, without network. Not tried on a server. Depends on: 001, 002. Everything here is *proposed* unless marked otherwise.
+State: **coded on 2026-12-29; 57 tests pass** in the restricted container, without network. Tried on a server through `request` (2026-12-29); not from another container. Depends on: 001, 002. Everything here is *proposed* unless marked otherwise.
 
 ## Goal
 

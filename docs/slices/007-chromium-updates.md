@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 007: the container updates its Chromium
 
-State: **coded on 2026-12-29; 64 tests pass** and a real update was tried in a development session. Tests run on a server; the update not tried there. Depends on: 003.
+State: **coded on 2026-12-29; 64 tests pass** and a real update was tried in a development session. Tried on a server, except a real update. Depends on: 003.
 
 ## Goal
 
@@ -41,7 +41,7 @@ The instance for the old archives has no network and cannot update: rebuild the 
 
 - An image built with `156.0.8078.79` found `156.0.8078.159`, froze, updated, passed the tests and opened, in about a minute, with the capabilities of the Compose file; the service then ran as uid 1000 with no capability.
 - Without any network it opens after the tests, about a minute, with `checkError`.
-- On a server (lorelei, reported by Eric): the image builds and the 64 tests of the commit before the isolation was kept pass.
+- On a server (2026-12-29, reported): the image builds and the 64 tests pass, the isolation of sites kept. The service opened about a minute after its start, reached Debian (`checkError` null) and captured a Wikipedia article (7 MB, status 200, no refusal). The copy was not looked at.
 - *Not tried:* a failed update or failed tests in a real container (the states are tested with fakes), the hourly check over time.
 
 ## Frames of other sites
