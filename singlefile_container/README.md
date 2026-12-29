@@ -41,7 +41,7 @@ sudo curl --unix-socket "$(docker volume inspect -f '{{.Mountpoint}}' singlefile
     -d '{"url":"https://example.org/page","screenshot":false}' -D headers.txt http://owark/capture > result.tar
 ```
 
-- `POST /capture` answers 200 with the archive, also for a failure or a refusal: the header `Owark-Result` is `ok`, `error` or `refused`. 400, 405 and 413 are wrong requests; 503 with `Retry-After` means the queue is full.
+- The body is `{"url": "…", "screenshot": false, "gzip": false}`; with `gzip` (option `--gzip` of the commands) the copy comes as `page.html.gz`. `POST /capture` answers 200 with the archive, also for a failure or a refusal: the header `Owark-Result` is `ok`, `error` or `refused`. 400, 405 and 413 are wrong requests; 503 with `Retry-After` means the queue is full.
 - `GET /health` tells whether a capture is running and how many wait.
 - One capture at a time; a caller that goes away cancels its own.
 - A caller mounts the volume (read-only is enough) and belongs to the group `OWARK_CALLER_GID` (33, `www-data`). `sh test/socket-access.sh` checks who may call.
@@ -59,6 +59,20 @@ sudo curl --unix-socket "$(docker volume inspect -f '{{.Mountpoint}}' singlefile
 The service updates the Chromium of Debian by itself, at start and every hour, and is **frozen** meanwhile: `POST /capture` answers 503 with why, until the tests pass ([slice 007](../docs/slices/007-chromium-updates.md)). It opens about a minute after its start. `GET /health` tells the state; `POST /update` (or the command `update`) asks for a check now. `OWARK_UPDATE_INTERVAL`: seconds between two checks (3600).
 
 The other commands and the instance for the old archives use the Chromium of the image: `docker compose build --pull --no-cache` brings it up to date.
+
+## On a server
+
+`compose.server.yaml` adds a network of its own, its resolver and a socket volume with a fixed name (`owark-socket`). The values go in `.env`, which is not versioned:
+
+```bash
+cp .env.example .env    # then put the values of the server
+docker compose up -d --build service
+docker compose exec -T service node /app/src/cli.mjs check
+```
+
+**This isolates nothing by itself:** the firewall of the host is what refuses. It must be in place first, and `check` is the proof: it fails if something of `OWARK_CHECK_BLOCKED` is reached, or something of `OWARK_CHECK_ALLOWED` is not. A target on which nothing listens passes whatever the rules: try each one without them. Run it again after a restart of Docker and of the machine.
+
+On a server, start only the service named `service`; the other services of `compose.yaml` use the default network. The network has no IPv6.
 
 ## Refusals
 

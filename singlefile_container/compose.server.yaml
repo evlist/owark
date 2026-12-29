@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# What a server adds: a network of its own, its resolver, and a volume whose name
+# the callers know. The values are in .env (see .env.example). The firewall is
+# the host's: this file alone isolates nothing.
+services:
+  service:
+    networks:
+      - egress
+    dns:
+      - ${OWARK_DNS:?set OWARK_DNS in .env}
+
+networks:
+  egress:
+    name: ${OWARK_NETWORK:-owark-egress}
+    driver_opts:
+      # A fixed name, for the rules of the firewall.
+      com.docker.network.bridge.name: ${OWARK_BRIDGE:-owark0}
+    ipam:
+      config:
+        - subnet: ${OWARK_SUBNET:?set OWARK_SUBNET in .env}
+
+volumes:
+  socket:
+    name: ${OWARK_SOCKET_VOLUME:-owark-socket}

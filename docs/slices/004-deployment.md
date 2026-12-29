@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 004: isolated deployment
 
-State: **written, to be validated; nothing coded.** Depends on: 003. Everything here is *proposed*; the design is in [`../design/isolation.md`](../design/isolation.md).
+State: **the public part is coded on 2026-12-29** (`compose.server.yaml`, `.env.example`, the command `check`); the firewall and the resolver are prepared privately and **nothing is applied**. Depends on: 003.
 
 ## Goal
 
@@ -16,7 +16,7 @@ The service runs on a server where it can reach the public web and nothing else.
 - A Compose file for a server: the restrictions of slices 001, 003 and 007 (the egress also reaches the Debian mirrors), a network of its own where it is the only client besides its DNS resolver, the socket volume, restart policy and health check.
 - Firewall rules, IPv4 and IPv6, refusing the host and the private, shared and link-local addresses.
 - The second instance, without network, for the old archives.
-- A **check script**, run from the container, that must fail to reach the host, a private address, another container and the metadata addresses, and succeed to reach a public site; run again after a restart of Docker and of the machine.
+- A **check** (command `check`), run from the container, that must fail to reach the host, a private address, another container and the metadata addresses, and succeed to reach a public site; run again after a restart of Docker and of the machine.
 
 ## Where things go
 
@@ -34,3 +34,7 @@ The check script reads the addresses it must not reach from those values. The is
 ## Tests
 
 The check script, on the server. Nothing of this slice can be fully tried in a development session.
+
+## Tried (development session, 2026-12-29)
+
+The service starts with the server files on its own network. Without any firewall `check` reports the host as reached, as it should. *Not tried:* any firewall rule, a resolver of the host, a restart of the machine.

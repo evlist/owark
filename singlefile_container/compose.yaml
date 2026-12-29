@@ -41,6 +41,9 @@ services:
     environment:
       # The group of the caller, www-data in the WordPress images.
       OWARK_SOCKET_GID: ${OWARK_CALLER_GID:-33}
+      # What the command `check` must not reach, and what it must.
+      OWARK_CHECK_BLOCKED: ${OWARK_CHECK_BLOCKED:-}
+      OWARK_CHECK_ALLOWED: ${OWARK_CHECK_ALLOWED:-}
     volumes:
       - socket:/run/owark
     healthcheck:

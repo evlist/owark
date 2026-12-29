@@ -12,10 +12,13 @@ A slice is documented here before it is coded.
 | [001](001-capture-command.md) | `capture` command: our own image, from a URL to `page.html`, `meta.json` and, if asked, `page.png` | none | coded, tests pass and tried on a server |
 | [002](002-refusals.md) | Respect of refusals | 001 | coded, tests pass; not tried on a server |
 | [003](003-service-socket.md) | Service on a Unix socket | 001, 002 | coded, tried on a server |
-| [004](004-deployment.md) | Isolated deployment | 003 | written, to be validated |
+| [004](004-deployment.md) | Isolated deployment | 003 | public part coded; nothing applied |
 | 005 | Conversion of the old archives by an external script that calls the service | 001, 004 | planned |
 | [006](006-service-tcp.md) | The same service over TCP | 003 | later, if needed |
 | [007](007-chromium-updates.md) | The container updates its Chromium | 003 | coded, tried on a server; no real update there yet |
+| [008](008-wordpress-links.md) | The WordPress plugin collects the links; settings | 003 | written, to be validated |
+| [009](009-wordpress-copies.md) | Captures, storage and display of the copies | 008, 004 | written, to be validated |
+| [010](010-wordpress-administration.md) | Administration of the copies and refusals | 009 | written, to be validated |
 
 **Decided** (2026-12-28): the conversion comes after the isolated deployment, so that it runs in a secured environment. It does not complicate the container: it is an external script that uses the same mechanisms as the WordPress plugin will.
 

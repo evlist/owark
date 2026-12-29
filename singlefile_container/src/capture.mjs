@@ -4,6 +4,7 @@
 // From one address to a self-contained copy of the rendered page.
 
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { readFile, realpath } from 'node:fs/promises';
 import { sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -22,6 +23,8 @@ export const DEFAULTS = {
 	maxBytes: 50 * 1024 * 1024,
 	// An AbortSignal stopping the capture.
 	signal: null,
+	// Whether the copy comes compressed, as page.html.gz.
+	gzip: false,
 	// The package of Debian, without the wrapper script around it.
 	chromium: '/usr/lib/chromium/chromium',
 };
@@ -184,6 +187,11 @@ async function visit( browser, target, settings, meta, inspect ) {
 	return files;
 }
 
+const describe = ( content ) => ( {
+	size: content.length,
+	sha256: createHash( 'sha256' ).update( content ).digest( 'hex' ),
+} );
+
 /**
  * Captures one page in a browser of its own.
  *
@@ -231,8 +239,13 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 			timer = setTimeout( () => reject( new Error( `not finished after ${ settings.timeout } ms` ) ), settings.timeout );
 		} );
 		files = await Promise.race( [ visit( browser, target, settings, meta, inspect ), expired ] );
+		if ( settings.gzip && files[ 'page.html' ] ) {
+			const { 'page.html': page, ...others } = files;
+			files = { 'page.html.gz': gzipSync( page ), ...others };
+			meta.files[ 'page.html.gz' ] = { ...describe( files[ 'page.html.gz' ] ), uncompressed: describe( page ) };
+		}
 		for ( const [ name, content ] of Object.entries( files ) ) {
-			meta.files[ name ] = { size: content.length, sha256: createHash( 'sha256' ).update( content ).digest( 'hex' ) };
+			meta.files[ name ] ??= describe( content );
 		}
 	} catch ( error ) {
 		// Stopping closes the browser, whose own complaint says nothing.

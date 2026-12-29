@@ -6,7 +6,8 @@
 # the volume, mounted read-only as a caller would.
 set -eu
 project=owark-access-check
-compose="docker compose -p $project"
+# Without the files of a server, whose volume would be removed at the end.
+compose="docker compose -f compose.yaml -p $project"
 trap '$compose down -v >/dev/null 2>&1' EXIT
 $compose up -d --wait service >/dev/null 2>&1 || { $compose logs service; exit 1; }
 

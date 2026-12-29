@@ -14,7 +14,8 @@ The capture stays running and is called by another container, without any port (
 ## Content
 
 - A `serve` command of the image: HTTP on the socket `OWARK_SOCKET` (default `/run/owark/owark.sock`), in a volume shared with the caller.
-- `POST /capture`, a JSON body `{ "url": "…", "screenshot": false }`: answers **200** with the same tar archive as the command. A capture that failed or was refused is also a 200: `meta.json` tells it (all about a refusal: [slice 002](002-refusals.md), for the administration page of WordPress), and a header `Owark-Result: ok | error | refused` saves opening the archive.
+- `POST /capture`, a JSON body `{ "url": "…", "screenshot": false, "gzip": false }`: answers **200** with the same tar archive as the command. A capture that failed or was refused is also a 200: `meta.json` tells it (all about a refusal: [slice 002](002-refusals.md), for the administration page of WordPress), and a header `Owark-Result: ok | error | refused` saves opening the archive.
+- With `gzip`, the copy comes compressed: `page.html.gz`, and `meta.json` gives the size and hash of both forms (added 2026-12-29).
 - `GET /health`.
 - 400 for a wrong request, 413 for a body too large, **503 with `Retry-After`** when the queue is full.
 - **One capture at a time**, a queue of limited length (`OWARK_QUEUE`, default 10). A caller that goes away cancels its capture.

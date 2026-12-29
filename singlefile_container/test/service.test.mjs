@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
@@ -11,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { gunzipSync } from 'node:zlib';
 import { call } from '../src/client.mjs';
 import { serve } from '../src/service.mjs';
 
@@ -83,6 +85,21 @@ describe( 'the service', () => {
 		assert.match( untar( body, 'page.png' ).slice( 0, 8 ), /PNG/ );
 	} );
 
+	test( 'compresses the copy when asked', async () => {
+		const { body } = await post( socket, { url: `${ base }/page`, gzip: true } );
+		const meta = JSON.parse( untar( body, 'meta.json' ) );
+		assert.deepEqual( Object.keys( meta.files ), [ 'page.html.gz' ] );
+		const compressed = execFileSync( 'tar', [ '-xOf', '-', 'page.html.gz' ], { input: body } );
+		const page = gunzipSync( compressed );
+		assert.match( page.toString(), /hello/ );
+		const hash = ( content ) => createHash( 'sha256' ).update( content ).digest( 'hex' );
+		assert.deepEqual( meta.files[ 'page.html.gz' ], {
+			size: compressed.length,
+			sha256: hash( compressed ),
+			uncompressed: { size: page.length, sha256: hash( page ) },
+		} );
+	} );
+
 	test( 'tells a refusal and a failure', async () => {
 		const refused = await post( socket, { url: `${ base }/no` } );
 		assert.equal( refused.status, 200 );
@@ -98,7 +115,7 @@ describe( 'the service', () => {
 	} );
 
 	test( 'rejects wrong requests', async () => {
-		for ( const body of [ 'x', 'null', '{}', '{"url":1}', '{"url":"nowhere"}', `{"url":"${ base }","screenshot":1}`, `{"url":"${ base }","fileRoot":"/"}` ] ) {
+		for ( const body of [ 'x', 'null', '{}', '{"url":1}', '{"url":"nowhere"}', `{"url":"${ base }","screenshot":1}`, `{"url":"${ base }","gzip":"yes"}`, `{"url":"${ base }","fileRoot":"/"}` ] ) {
 			assert.equal( await raw( socket, body ), 400, body );
 		}
 		assert.equal( await raw( socket, 'a'.repeat( 20_000 ) ), 413 );
