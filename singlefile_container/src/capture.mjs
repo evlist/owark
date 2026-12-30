@@ -17,6 +17,7 @@ const { version } = JSON.parse( await readFile( new URL( '../package.json', impo
 
 export const DEFAULTS = {
 	screenshot: false,
+	thumbnail: false,
 	fileRoot: '',
 	width: 1280,
 	height: 900,
@@ -35,6 +36,7 @@ export const USER_AGENT = `${ PRODUCT }/${ major }.${ minor } (+https://github.c
 
 const IDLE_TIMEOUT = 10_000;
 const MAX_SCROLLS = 100;
+const THUMBNAIL_WIDTH = 320;
 
 /** Resolves a file: address and returns it only if it lies in the directory we may read. */
 async function fileInRoot( url, fileRoot ) {
@@ -113,6 +115,20 @@ async function settle( page ) {
 	await page.waitForLoadState( 'networkidle', { timeout: IDLE_TIMEOUT } ).catch( () => {} );
 }
 
+/** The top of the page as it shows now, small; null if it cannot be made. */
+async function takeThumbnail( cdp, { width, height } ) {
+	try {
+		const { data } = await cdp.send( 'Page.captureScreenshot', {
+			format: 'jpeg',
+			quality: 70,
+			clip: { x: 0, y: 0, width, height, scale: THUMBNAIL_WIDTH / width },
+		} );
+		return Buffer.from( data, 'base64' );
+	} catch {
+		return null;
+	}
+}
+
 async function visit( browser, target, settings, meta, inspect ) {
 	const isFile = target.startsWith( 'file:' );
 	const context = await browser.newContext( {
@@ -172,6 +188,8 @@ async function visit( browser, target, settings, meta, inspect ) {
 	if ( meta.consent ) {
 		await settle( page );
 	}
+	// Before going down: what one sees on arriving.
+	const thumbnail = settings.thumbnail ? await takeThumbnail( cdp, settings ) : null;
 	await scrollThrough( page );
 	await settle( page );
 	await inspect?.( page );
@@ -179,6 +197,9 @@ async function visit( browser, target, settings, meta, inspect ) {
 	const data = await collect( page );
 	meta.title = data.title;
 	const files = { 'page.html': Buffer.from( data.content ) };
+	if ( thumbnail ) {
+		files[ 'thumb.jpg' ] = thumbnail;
+	}
 	if ( settings.screenshot ) {
 		files[ 'page.png' ] = await page.screenshot( { fullPage: true } );
 	}

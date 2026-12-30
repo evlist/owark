@@ -21,6 +21,10 @@
 	<rule ref="WordPress.Security.EscapeOutput.OutputNotEscaped">
 		<exclude-pattern>*/class-owark-viewer.php</exclude-pattern>
 	</rule>
+	<!-- The image of a copy is sent from its file, without holding it in memory. -->
+	<rule ref="WordPress.WP.AlternativeFunctions.file_system_operations_readfile">
+		<exclude-pattern>*/class-owark-viewer.php</exclude-pattern>
+	</rule>
 	<!-- Every minute, so that captures follow each other: a run finds the lock and leaves. -->
 	<rule ref="WordPress.WP.CronInterval">
 		<exclude-pattern>*/class-owark-runner.php</exclude-pattern>

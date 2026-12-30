@@ -85,7 +85,7 @@ async function readRequest( request ) {
 	} catch {
 		throw new HttpError( 400, 'the body is not JSON' );
 	}
-	const { url, screenshot = false, gzip = false, ...others } = body ?? {};
+	const { url, screenshot = false, gzip = false, thumbnail = false, ...others } = body ?? {};
 	if ( typeof url !== 'string' || ! URL.canParse( url ) ) {
 		throw new HttpError( 400, 'url must be an address' );
 	}
@@ -95,10 +95,13 @@ async function readRequest( request ) {
 	if ( typeof gzip !== 'boolean' ) {
 		throw new HttpError( 400, 'gzip must be true or false' );
 	}
+	if ( typeof thumbnail !== 'boolean' ) {
+		throw new HttpError( 400, 'thumbnail must be true or false' );
+	}
 	if ( Object.keys( others ).length ) {
 		throw new HttpError( 400, `unknown field: ${ Object.keys( others )[ 0 ] }` );
 	}
-	return { url, screenshot, gzip };
+	return { url, screenshot, gzip, thumbnail };
 }
 
 /** Removes a socket left by a service that was killed, and nothing else. */
@@ -156,7 +159,7 @@ export async function serve( options = {}, capture = realCapture ) {
 		}
 		const gone = new AbortController();
 		response.on( 'close', () => response.writableFinished || gone.abort( new Error( 'the caller went away' ) ) );
-		const { url, screenshot, gzip } = await readRequest( request );
+		const { url, screenshot, gzip, thumbnail } = await readRequest( request );
 		const { protocol, hostname } = new URL( url );
 		const signal = AbortSignal.any( [ gone.signal, stop.signal ] );
 		const site = protocol === 'file:' ? null : hostname;
@@ -168,7 +171,7 @@ export async function serve( options = {}, capture = realCapture ) {
 			const started = Date.now();
 			// Written before: a capture which takes the process down is named.
 			settings.log( `capture ${ address }` );
-			const done = await capture( url, { ...settings.capture, screenshot, gzip, signal } );
+			const done = await capture( url, { ...settings.capture, screenshot, gzip, thumbnail, signal } );
 			settings.log( `done ${ address }: ${ summary( done, Date.now() - started ) }` );
 			return done;
 		} );

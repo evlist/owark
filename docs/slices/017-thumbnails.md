@@ -1,0 +1,40 @@
+<!--
+SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Slice 017: thumbnails
+
+State: coded on 2026-12-30.
+
+Depends on: 003, 014.
+
+A small image of each captured page, to check the copies at a glance: an error
+page, a banner left, a redirection to the home page.
+
+## Service
+
+- `thumbnail: true` in a request (`--thumbnail` for the commands) adds
+  `thumb.jpg` to the archive: the top of the page as one arrives on it, after
+  the cookie banner was refused, 320 pixels wide, JPEG. Chromium scales it: no
+  library is added.
+- A thumbnail which cannot be made does not fail the capture.
+
+## Plugin
+
+- The thumbnail is kept beside the copy (`<date>.thumb.owark`), erased with it,
+  and shown to whom may see the copy.
+- A column "Preview" in the table, which the screen options can hide.
+- A service which does not know the field yet is asked again without it, so
+  that the plugin and the container can be updated in any order.
+
+## Not in this slice
+
+The copies made before have no thumbnail. "Capture again" gives them one, with
+the page as it is now. Making it from the stored copy would be another process.
+
+## Tried
+
+On 2026-12-30: the tests of the service and of the plugin; on a throwaway
+WordPress, the column in a browser, and the images refused without a login; one
+thumbnail of a public page (10 KB). Not tried on a server or a real site.

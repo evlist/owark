@@ -59,6 +59,21 @@ $check( 'direct access is refused', "Require all denied\n", file_get_contents( "
 $html = Owark_Storage::read( $copy->file );
 $check( 'the copy has the text and no script of the page', array( true, false, false ), array( str_contains( $html, 'Copied text' ), str_contains( $html, 'alert(1)' ), str_contains( $html, 'document.title' ) ) );
 
+$image = Owark_Storage::thumbnail( $copy->file );
+$check( 'the image of the page is beside', "\xFF\xD8\xFF", null === $image ? '' : substr( file_get_contents( $image ), 0, 3 ) );
+$old_service = function ( $pre, $args, $url ) use ( &$asked_bodies ) {
+	$asked_bodies[] = $args['body'];
+	return str_contains( $args['body'], 'thumbnail' ) ? array(
+		'response' => array( 'code' => 400 ),
+		'headers'  => array(),
+		'body'     => '{"error":"unknown field: thumbnail"}',
+	) : $pre;
+};
+add_filter( 'pre_http_request', $old_service, 10, 3 );
+$answer = Owark_Service::capture( 'http://web/page' );
+remove_filter( 'pre_http_request', $old_service, 10 );
+$check( 'a service without thumbnails is asked without', array( 2, false, null ), array( count( $asked_bodies ), is_wp_error( $answer ), is_wp_error( $answer ) ? '' : $answer['thumbnail'] ) );
+
 $later = $target( 'http://web/later', $post );
 $check( 'comes back when told', array( 'pending', '1' ), array( $later->state, $later->attempts ) );
 $check( 'not before the date given', true, strtotime( $later->next_try . ' UTC' ) > time() + 7000 );

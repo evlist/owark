@@ -25,6 +25,7 @@ A slice is documented here before it is coded.
 | [014](014-checking-the-archives.md) | Checking the archives: a sortable table, filters, grouped capture | 010, 013 | coded, tried on a throwaway WordPress |
 | [015](015-managing-the-links.md) | Judging the copies, managing the links | 014 | proposed |
 | [016](016-the-queue.md) | The queue: what comes next, do first, remove | 009, 014 | coded, tried on a throwaway WordPress |
+| [017](017-thumbnails.md) | A thumbnail of each captured page | 003, 014 | coded, tried on a throwaway WordPress |
 
 **Decided** (2026-12-28): the conversion comes after the isolated deployment, so that it runs in a secured environment. It does not complicate the container: it is an external script that uses the same mechanisms as the WordPress plugin will.
 

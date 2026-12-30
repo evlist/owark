@@ -197,7 +197,8 @@ class Owark_Tools {
 				?>
 			</form>
 			<style>
-				.owark-lines .column-link { width: 34%; }
+				.owark-lines .column-preview { width: 170px; }
+				.owark-lines .column-link { width: 28%; }
 				.owark-lines .column-article { width: 22%; }
 				.owark-lines .column-http, .owark-lines .column-size { width: 6%; }
 			</style>

@@ -175,7 +175,7 @@ class Owark_Runner {
 					'page' => null,
 				);
 			} elseif ( null !== $result['page'] ) {
-				$file = Owark_Storage::write( $link->url, $result['page'], $result['meta'] );
+				$file = Owark_Storage::write( $link->url, $result['page'], $result['meta'], $result['thumbnail'] );
 				if ( is_wp_error( $file ) ) {
 					$report['problem'] = $file->get_error_message();
 					break;

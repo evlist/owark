@@ -22,17 +22,20 @@ class Owark_Service {
 	 * Asks for one capture, compressed.
 	 *
 	 * @param string $url Address.
-	 * @return array|WP_Error With 'meta' and 'page' (null without copy).
+	 * @return array|WP_Error With 'meta', 'page' (null without copy) and 'thumbnail' (null without).
 	 */
 	public static function capture( $url ) {
-		$response = self::request(
-			'POST',
-			'/capture',
-			array(
-				'url'  => $url,
-				'gzip' => true,
-			)
+		$asked    = array(
+			'url'       => $url,
+			'gzip'      => true,
+			'thumbnail' => true,
 		);
+		$response = self::request( 'POST', '/capture', $asked );
+		// A service older than the thumbnails refuses the field.
+		if ( ! is_wp_error( $response ) && 400 === wp_remote_retrieve_response_code( $response ) && str_contains( wp_remote_retrieve_body( $response ), 'unknown field: thumbnail' ) ) {
+			unset( $asked['thumbnail'] );
+			$response = self::request( 'POST', '/capture', $asked );
+		}
 		if ( is_wp_error( $response ) ) {
 			// Nobody listens: this says nothing about the address.
 			if ( str_contains( $response->get_error_message(), 'cURL error 7' ) ) {
@@ -56,9 +59,15 @@ class Owark_Service {
 		if ( null !== $page && hash( 'sha256', $page ) !== ( $meta['files']['page.html.gz']['sha256'] ?? '' ) ) {
 			return new WP_Error( 'owark_answer', 'the copy does not match its hash' );
 		}
+		// Only an image which is what was announced.
+		$thumbnail = $files['thumb.jpg'] ?? null;
+		if ( null !== $thumbnail && ( ! str_starts_with( $thumbnail, "\xFF\xD8\xFF" ) || hash( 'sha256', $thumbnail ) !== ( $meta['files']['thumb.jpg']['sha256'] ?? '' ) ) ) {
+			$thumbnail = null;
+		}
 		return array(
-			'meta' => $meta,
-			'page' => $page,
+			'meta'      => $meta,
+			'page'      => $page,
+			'thumbnail' => $thumbnail,
 		);
 	}
 

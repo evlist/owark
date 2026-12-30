@@ -16,8 +16,9 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Storage {
 
-	const PAGE = '.owark';
-	const META = '.meta.owark';
+	const PAGE  = '.owark';
+	const META  = '.meta.owark';
+	const THUMB = '.thumb.owark';
 
 	/**
 	 * Directory of all the copies.
@@ -50,12 +51,13 @@ class Owark_Storage {
 	/**
 	 * Writes a copy and its metadata.
 	 *
-	 * @param string $url  Address.
-	 * @param string $page Page, gzip.
-	 * @param array  $meta Metadata of the capture.
+	 * @param string      $url  Address.
+	 * @param string      $page Page, gzip.
+	 * @param array       $meta Metadata of the capture.
+	 * @param string|null $thumbnail JPEG.
 	 * @return string|WP_Error Name of the copy, relative to the root, without extension.
 	 */
-	public static function write( $url, $page, array $meta ) {
+	public static function write( $url, $page, array $meta, $thumbnail = null ) {
 		$root      = self::root();
 		$directory = self::directory( $url );
 		if ( ! wp_mkdir_p( $root . '/' . $directory ) ) {
@@ -70,7 +72,22 @@ class Owark_Storage {
 		}
 		$written = self::put( $root . '/' . $name . self::PAGE, $page )
 			&& self::put( $root . '/' . $name . self::META, gzencode( wp_json_encode( $meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ) );
+		if ( $written && null !== $thumbnail ) {
+			// A copy without its image is still a copy.
+			self::put( $root . '/' . $name . self::THUMB, $thumbnail );
+		}
 		return $written ? $name : new WP_Error( 'owark_storage', 'the copy cannot be written' );
+	}
+
+	/**
+	 * The image of a copy.
+	 *
+	 * @param string $name Name given by write().
+	 * @return string|null Path, null without image.
+	 */
+	public static function thumbnail( $name ) {
+		$file = self::root() . '/' . $name . self::THUMB;
+		return '' !== $name && ! str_contains( $name, '..' ) && is_readable( $file ) ? $file : null;
 	}
 
 	/**

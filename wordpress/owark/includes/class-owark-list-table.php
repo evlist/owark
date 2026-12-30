@@ -68,6 +68,7 @@ class Owark_List_Table extends WP_List_Table {
 	public function get_columns() {
 		return array(
 			'cb'       => '<input type="checkbox">',
+			'preview'  => __( 'Preview', 'owark' ),
 			'link'     => __( 'Link', 'owark' ),
 			'site'     => __( 'Site', 'owark' ),
 			'article'  => __( 'Articles', 'owark' ),
@@ -195,6 +196,17 @@ class Owark_List_Table extends WP_List_Table {
 	 */
 	protected function column_cb( $item ) {
 		echo '<input type="checkbox" name="line[]" value="' . (int) $item->link_id . ':' . (int) $item->post_id . '">';
+	}
+
+	/**
+	 * The image of the copy, which opens it.
+	 *
+	 * @param object $item Line.
+	 */
+	protected function column_preview( $item ) {
+		if ( $item->file && Owark_Storage::thumbnail( $item->file ) ) {
+			echo '<a href="' . esc_url( Owark_Viewer::address( $item->capture_id ) ) . '" target="_blank" rel="noopener"><img src="' . esc_url( Owark_Viewer::thumbnail_address( $item->capture_id ) ) . '" alt="" width="160" loading="lazy" style="display:block;max-width:100%;height:auto;border:1px solid #ccd0d4"></a>';
+		}
 	}
 
 	/**

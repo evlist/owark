@@ -225,6 +225,17 @@ test( 'a page with many frames does not fill the memory', async () => {
 	assert.ok( peak < 500e6, `heap went up to ${ Math.round( peak / 1e6 ) } MB` );
 } );
 
+test( 'a thumbnail of the top of the page is made when asked', async () => {
+	const { meta, files } = await capture( `${ base }/frame`, { thumbnail: true } );
+	const image = files[ 'thumb.jpg' ];
+	// The size is in the frame header of a JPEG.
+	const header = image.indexOf( Buffer.from( [ 0xff, 0xc0 ] ) );
+	assert.equal( image.readUInt16BE( 0 ), 0xffd8 );
+	assert.deepEqual( [ image.readUInt16BE( header + 7 ), image.readUInt16BE( header + 5 ) ], [ 320, 225 ] );
+	assert.equal( meta.files[ 'thumb.jpg' ].size, image.length );
+	assert.equal( ( await capture( `${ base }/frame` ) ).files[ 'thumb.jpg' ], undefined );
+} );
+
 test( 'a screenshot is made when asked', async () => {
 	const { meta, files } = await capture( `${ base }/`, { screenshot: true } );
 	assert.equal( meta.error, null );
