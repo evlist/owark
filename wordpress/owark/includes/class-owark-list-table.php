@@ -56,6 +56,7 @@ class Owark_List_Table extends WP_List_Table {
 			'archived' => __( 'Copied', 'owark' ),
 			'refused'  => __( 'Refused', 'owark' ),
 			'failed'   => __( 'Failed', 'owark' ),
+			'removed'  => __( 'Removed', 'owark' ),
 		);
 	}
 
@@ -211,7 +212,7 @@ class Owark_List_Table extends WP_List_Table {
 		if ( $item->file ) {
 			$actions['view'] = '<a href="' . esc_url( Owark_Viewer::address( $item->capture_id ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'See the copy', 'owark' ) . '</a>';
 		}
-		if ( $item->capture_id && Owark_Queue::ASKED !== $item->next_try ) {
+		if ( ( $item->capture_id || Owark_Queue::STATE_REMOVED === $item->state ) && Owark_Queue::ASKED !== $item->next_try ) {
 			$again            = wp_nonce_url(
 				add_query_arg(
 					array(
@@ -229,7 +230,7 @@ class Owark_List_Table extends WP_List_Table {
 		$others = array();
 		foreach ( Owark_Captures::copies_of( $item->link_id ) as $copy ) {
 			if ( (int) $copy->id !== (int) $item->capture_id ) {
-				$others[] = '<a href="' . esc_url( Owark_Viewer::address( $copy->id ) ) . '" target="_blank" rel="noopener">' . esc_html( mysql2date( 'Y-m-d H:i', $copy->captured ) ) . '</a>';
+				$others[] = '<a href="' . esc_url( Owark_Viewer::address( $copy->id ) ) . '" target="_blank" rel="noopener">' . esc_html( get_date_from_gmt( $copy->captured, 'Y-m-d H:i' ) ) . '</a>';
 			}
 		}
 		if ( $others ) {
@@ -283,8 +284,8 @@ class Owark_List_Table extends WP_List_Table {
 		if ( 'pending' === $item->state && Owark_Queue::ASKED === $item->next_try ) {
 			echo '<br><em>' . esc_html__( 'Asked again: at the next run', 'owark' ) . '</em>';
 		} elseif ( 'pending' === $item->state && $item->next_try ) {
-			/* translators: %s: date and time, UTC. */
-			echo '<br>' . esc_html( sprintf( __( 'Again after %s (UTC)', 'owark' ), mysql2date( 'Y-m-d H:i', $item->next_try ) ) );
+			/* translators: %s: date and time. */
+			echo '<br>' . esc_html( sprintf( __( 'Again after %s', 'owark' ), get_date_from_gmt( $item->next_try, 'Y-m-d H:i' ) ) );
 		}
 	}
 
@@ -298,7 +299,7 @@ class Owark_List_Table extends WP_List_Table {
 		if ( 'site' === $column ) {
 			echo '<a href="' . esc_url( add_query_arg( 'site', rawurlencode( $item->site ), remove_query_arg( array( 'paged', 'asked', 'purged' ) ) ) ) . '">' . esc_html( $item->site ) . '</a>';
 		} elseif ( 'captured' === $column && $item->captured ) {
-			echo esc_html( mysql2date( 'Y-m-d H:i', $item->captured ) );
+			echo esc_html( get_date_from_gmt( $item->captured, 'Y-m-d H:i' ) );
 		} elseif ( 'http' === $column && $item->http_status ) {
 			echo (int) $item->http_status;
 		} elseif ( 'size' === $column && $item->size ) {

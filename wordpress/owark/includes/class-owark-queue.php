@@ -20,6 +20,7 @@ class Owark_Queue {
 	const SCHEMA_OPTION  = 'owark_schema';
 	const STATE_PENDING  = 'pending';
 	const STATE_ARCHIVED = 'archived';
+	const STATE_REMOVED  = 'removed';
 	const TYPE_POST      = 'post';
 	const TYPE_COMMENT   = 'comment';
 
@@ -167,6 +168,9 @@ class Owark_Queue {
 		delete_option( 'owark_collection' );
 		wp_clear_scheduled_hook( 'owark_collect' );
 		delete_option( 'owark_problem' );
+		delete_option( 'owark_problem_at' );
+		delete_option( 'owark_current' );
+		delete_option( 'owark_last_run' );
 		delete_option( 'owark_lock' );
 		delete_option( 'owark_generation' );
 		wp_clear_scheduled_hook( 'owark_capture' );
@@ -390,27 +394,126 @@ class Owark_Queue {
 	 */
 	public static function capture_again( $link_id, $post_id ) {
 		global $wpdb;
-		$capture = $wpdb->get_var( $wpdb->prepare( 'SELECT capture_id FROM %i WHERE link_id = %d AND post_id = %d', self::targets_table(), $link_id, $post_id ) );
-		if ( null === $capture ) {
+		$target = self::target( $link_id, $post_id );
+		if ( ! $target ) {
 			return false;
 		}
-		$values = array(
+		$capture = (int) $target->capture_id;
+		$values  = array(
 			'state'    => self::STATE_PENDING,
 			'attempts' => 0,
 			'next_try' => self::ASKED,
 		);
 		self::update_target( $link_id, $post_id, $values );
-		if ( (int) $capture ) {
-			$wpdb->update(
-				self::targets_table(),
-				$values,
-				array(
-					'link_id'    => $link_id,
-					'capture_id' => (int) $capture,
-				)
+		// Those which are on the same line of the table.
+		$where = $capture ? array( 'capture_id' => $capture ) : null;
+		if ( ! $capture && self::ORIGIN_BACKFILL === $target->origin ) {
+			$where = array(
+				'origin'     => self::ORIGIN_BACKFILL,
+				'state'      => $target->state,
+				'capture_id' => 0,
 			);
 		}
+		if ( $where ) {
+			$wpdb->update( self::targets_table(), $values, array( 'link_id' => $link_id ) + $where );
+		}
 		return true;
+	}
+
+	/**
+	 * One copy wanted.
+	 *
+	 * @param int $link_id Link.
+	 * @param int $post_id Article.
+	 * @return object|null
+	 */
+	private static function target( $link_id, $post_id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE link_id = %d AND post_id = %d', self::targets_table(), $link_id, $post_id ) );
+	}
+
+	/**
+	 * Which waiting targets make one capture: one article, or all the links
+	 * collected afterwards.
+	 *
+	 * @param object $target Row of the queue.
+	 * @return array Where clause.
+	 */
+	private static function waiting_with( $target ) {
+		$where = array(
+			'link_id' => $target->link_id,
+			'state'   => self::STATE_PENDING,
+		);
+		if ( self::ORIGIN_BACKFILL === $target->origin ) {
+			return $where + array( 'origin' => self::ORIGIN_BACKFILL );
+		}
+		return $where + array( 'post_id' => $target->post_id );
+	}
+
+	/**
+	 * Puts a waiting capture before all the others.
+	 *
+	 * @param int $link_id Link.
+	 * @param int $post_id Article.
+	 * @return bool False if it does not wait.
+	 */
+	public static function do_first( $link_id, $post_id ) {
+		global $wpdb;
+		$target = self::target( $link_id, $post_id );
+		if ( ! $target || self::STATE_PENDING !== $target->state ) {
+			return false;
+		}
+		$values = array(
+			'attempts' => 0,
+			'next_try' => self::ASKED,
+		);
+		$wpdb->update( self::targets_table(), $values, self::waiting_with( $target ) );
+		return true;
+	}
+
+	/**
+	 * Takes a waiting capture out of the queue. What had a copy keeps it.
+	 *
+	 * @param int $link_id Link.
+	 * @param int $post_id Article.
+	 * @return bool False if it does not wait.
+	 */
+	public static function remove( $link_id, $post_id ) {
+		global $wpdb;
+		$target = self::target( $link_id, $post_id );
+		if ( ! $target || self::STATE_PENDING !== $target->state ) {
+			return false;
+		}
+		$capture = $target->capture_id ? Owark_Captures::get( $target->capture_id ) : null;
+		$values  = array(
+			'state'      => $capture && '' !== $capture->file ? self::STATE_ARCHIVED : self::STATE_REMOVED,
+			'attempts'   => 0,
+			'next_try'   => null,
+			'capture_id' => $capture && '' !== $capture->file ? $capture->id : 0,
+		);
+		$wpdb->update( self::targets_table(), $values, self::waiting_with( $target ) );
+		return true;
+	}
+
+	/**
+	 * What waits for a later time.
+	 *
+	 * @return object[] With link_id, post_id, url, origin, attempts, next_try,
+	 *                  code and error of the last attempt.
+	 */
+	public static function later() {
+		global $wpdb;
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT t.link_id, t.post_id, t.origin, t.attempts, t.next_try, l.url, c.code, c.error FROM %i t INNER JOIN %i l ON l.id = t.link_id
+					LEFT JOIN %i c ON c.id = t.capture_id WHERE t.state = %s AND t.next_try > %s ORDER BY t.next_try, t.link_id',
+				self::targets_table(),
+				self::links_table(),
+				Owark_Captures::table(),
+				self::STATE_PENDING,
+				current_time( 'mysql', true )
+			)
+		);
 	}
 
 	/**
@@ -433,7 +536,8 @@ class Owark_Queue {
 				self::citations_table()
 			)
 		);
-		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET state = %s, attempts = 0, next_try = NULL, capture_id = 0', self::targets_table(), self::STATE_PENDING ) );
+		// What was removed stays so.
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET state = %s, attempts = 0, next_try = NULL, capture_id = 0 WHERE state <> %s', self::targets_table(), self::STATE_PENDING, self::STATE_REMOVED ) );
 	}
 
 	/**

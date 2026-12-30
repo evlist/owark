@@ -125,6 +125,25 @@ class Owark_Captures {
 	}
 
 	/**
+	 * Seconds a capture takes, from the pace of the last ones.
+	 *
+	 * @return int|null Null while too little is known.
+	 */
+	public static function pace() {
+		global $wpdb;
+		$dates = $wpdb->get_col( $wpdb->prepare( 'SELECT captured FROM %i ORDER BY id DESC LIMIT 51', self::table() ) );
+		$gaps  = array();
+		for ( $i = count( $dates ) - 1; $i > 0; $i-- ) {
+			$gap = strtotime( $dates[ $i - 1 ] ) - strtotime( $dates[ $i ] );
+			// A longer silence is a stop, not a capture.
+			if ( $gap >= 0 && $gap <= 10 * MINUTE_IN_SECONDS ) {
+				$gaps[] = $gap;
+			}
+		}
+		return count( $gaps ) < 5 ? null : (int) ceil( array_sum( $gaps ) / count( $gaps ) );
+	}
+
+	/**
 	 * The copies of a link.
 	 *
 	 * @param int $link_id Link.

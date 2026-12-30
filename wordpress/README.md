@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # WordPress side
 
-The plugin is in [`owark/`](owark/): the directory to put in `wp-content/plugins/`. It collects the links to archive ([slice 008](../docs/slices/008-wordpress-links.md)), has them captured by the service, stores and shows the copies ([slice 009](../docs/slices/009-wordpress-copies.md)). **Tools > owark** shows the links collected and what came of each capture ([slice 010](../docs/slices/010-wordpress-administration.md)). Readers do not see the copies yet. A line already tried can be captured again, and shows where the capture arrived after a redirection. Its red button erases all the copies, which are then captured again.
+The plugin is in [`owark/`](owark/): the directory to put in `wp-content/plugins/`. It collects the links to archive ([slice 008](../docs/slices/008-wordpress-links.md)), has them captured by the service, stores and shows the copies ([slice 009](../docs/slices/009-wordpress-copies.md)). **Tools > owark** shows the links collected and what came of each capture ([slice 010](../docs/slices/010-wordpress-administration.md)). **Tools > owark queue** shows what is being captured, what comes next and what is to be tried again, and lets a line go first or leave the queue ([slice 016](../docs/slices/016-the-queue.md)). Readers do not see the copies yet. A line already tried can be captured again, and shows where the capture arrived after a redirection. Its red button erases all the copies, which are then captured again.
 
 - Settings: Settings, owark.
 - Existing contents: `wp owark links collect --dry-run`, then without `--dry-run`. It can be run again: nothing should change.

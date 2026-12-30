@@ -63,14 +63,29 @@ class Owark_Service {
 	}
 
 	/**
+	 * What the service says of itself.
+	 *
+	 * @return array|WP_Error With 'status', 'reason', 'since', 'busy'.
+	 */
+	public static function health() {
+		$response = self::request( 'GET', '/health', null, 3 );
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+		$state = json_decode( wp_remote_retrieve_body( $response ), true );
+		return is_array( $state ) ? $state : new WP_Error( 'owark_answer', 'the service gives no state' );
+	}
+
+	/**
 	 * One request on the socket.
 	 *
 	 * @param string     $method Method.
 	 * @param string     $path   Path.
 	 * @param array|null $body   Sent as JSON.
+	 * @param int        $timeout Seconds.
 	 * @return array|WP_Error
 	 */
-	public static function request( $method, $path, $body = null ) {
+	public static function request( $method, $path, $body = null, $timeout = self::TIMEOUT ) {
 		$socket = Owark_Settings::get()['socket'];
 		if ( ! function_exists( 'curl_init' ) || ! file_exists( $socket ) ) {
 			return new WP_Error( 'owark_unavailable', 'no cURL, or no socket at ' . $socket );
@@ -87,7 +102,7 @@ class Owark_Service {
 			'http://owark.invalid' . $path,
 			array(
 				'method'              => $method,
-				'timeout'             => self::TIMEOUT,
+				'timeout'             => $timeout,
 				'redirection'         => 0,
 				'limit_response_size' => self::MAX_BYTES,
 				'headers'             => array( 'Content-Type' => 'application/json' ),

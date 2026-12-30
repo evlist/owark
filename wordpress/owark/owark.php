@@ -33,6 +33,7 @@ require __DIR__ . '/includes/class-owark-viewer.php';
 require __DIR__ . '/includes/class-owark-collection.php';
 require __DIR__ . '/includes/class-owark-listing.php';
 require __DIR__ . '/includes/class-owark-tools.php';
+require __DIR__ . '/includes/class-owark-queue-page.php';
 
 register_activation_hook( __FILE__, array( 'Owark_Queue', 'install' ) );
 add_action( 'plugins_loaded', array( 'Owark_Queue', 'maybe_install' ) );
@@ -43,6 +44,7 @@ Owark_Runner::register();
 Owark_Viewer::register();
 Owark_Collection::register();
 Owark_Tools::register();
+Owark_Queue_Page::register();
 register_deactivation_hook(
 	__FILE__,
 	static function () {

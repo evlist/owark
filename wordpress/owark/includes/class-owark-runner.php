@@ -22,6 +22,9 @@ class Owark_Runner {
 	const STALE      = 15 * MINUTE_IN_SECONDS;
 	const PROBLEM    = 'owark_problem';
 	const GENERATION = 'owark_generation';
+	const PROBLEM_AT = 'owark_problem_at';
+	const CURRENT    = 'owark_current';
+	const LAST_RUN   = 'owark_last_run';
 
 	/**
 	 * Hooks.
@@ -127,7 +130,21 @@ class Owark_Runner {
 					'next_try' => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS * 2 ** (int) $link->attempts ),
 				)
 			);
+			// For the page of the queue.
+			update_option(
+				self::CURRENT,
+				array(
+					'url'     => $link->url,
+					'started' => time(),
+				),
+				false
+			);
 			$result = Owark_Service::capture( $link->url );
+			delete_option( self::CURRENT );
+			if ( ! is_wp_error( $result ) ) {
+				// The service answers: what an earlier run met is over.
+				update_option( self::PROBLEM, '', false );
+			}
 			if ( is_wp_error( $result ) && 'owark_unavailable' === $result->get_error_code() ) {
 				// The address was not tried: it waits for the service.
 				Owark_Queue::update_target(
@@ -167,8 +184,21 @@ class Owark_Runner {
 			++$report[ Owark_Captures::record( $link, $result['meta'], $file ) ];
 		}
 		update_option( self::PROBLEM, $report['problem'], false );
+		update_option( self::PROBLEM_AT, time(), false );
+		update_option( self::LAST_RUN, time(), false );
 		self::unlock();
 		return $report;
+	}
+
+	/**
+	 * The capture under way.
+	 *
+	 * @return array|null With 'url' and 'started'.
+	 */
+	public static function current() {
+		$current = get_option( self::CURRENT );
+		// What a run which died left is not under way.
+		return is_array( $current ) && time() - (int) get_option( self::LOCK ) < self::STALE ? $current : null;
 	}
 
 	/**

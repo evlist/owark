@@ -225,5 +225,27 @@ foreach ( array( $post, $other, $old[0], $old[1] ) as $id ) {
 }
 $check( 'what was copied stays, the rest is forgotten', array( 'http://web/page', 'http://web/page?old' ), $wpdb->get_col( "SELECT url FROM {$wpdb->prefix}owark_links WHERE url LIKE 'http://web/%' ORDER BY url" ) );
 $check( 'with the articles it was made for', 4, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}owark_targets WHERE state = 'archived' AND post_id IN ($post,$other,{$old[0]},{$old[1]})" ) - 2 );
+// The queue: its order, and the two actions on a line.
+$first  = wp_insert_post( array( 'post_title' => 'q', 'post_status' => 'publish', 'post_content' => '<a href="http://web/page?q1">1</a><a href="http://web/page?q2">2</a>' ) );
+$queued = fn() => array_column( array_map( 'get_object_vars', Owark_Queue_Page::next() ), 'url' );
+$check( 'lists what comes next', 2, count( $queued() ) );
+$second_in = Owark_Queue_Page::next()[1];
+$check( 'does one first', array( true, $second_in->url ), array( Owark_Queue::do_first( $second_in->link_id, $first ), $queued()[0] ) );
+ob_start();
+Owark_Queue_Page::render();
+$html = ob_get_clean();
+$check( 'shows the queue and the service', array( true, true ), array( str_contains( $html, 'page?q2' ), str_contains( $html, 'It takes captures.' ) ) );
+$check( 'removes from the queue', array( true, 1, 'removed', false ), array( Owark_Queue::remove( $second_in->link_id, $first ), count( $queued() ), $target( $second_in->url, $first )->state, Owark_Queue::remove( $second_in->link_id, $first ) ) );
+Owark_Captures::purge();
+$check( 'erasing leaves it removed', 'removed', $target( $second_in->url, $first )->state );
+$check( 'and it can be asked again', array( true, 'pending' ), array( Owark_Queue::capture_again( $second_in->link_id, $first ), $target( $second_in->url, $first )->state ) );
+update_option( 'owark_problem', 'earlier trouble', false );
+Owark_Runner::run( 30 );
+$check( 'the problem is forgotten, nothing is under way', array( '', null, true ), array( get_option( 'owark_problem' ), Owark_Runner::current(), (int) get_option( 'owark_last_run' ) > 0 ) );
+$mine = $target( $second_in->url, $first );
+Owark_Queue::capture_again( $mine->link_id, $first );
+$check( 'removing what was asked again keeps its copy', array( true, 'archived', $mine->capture_id ), array( Owark_Queue::remove( $mine->link_id, $first ), $target( $second_in->url, $first )->state, $target( $second_in->url, $first )->capture_id ) );
+wp_delete_post( $first, true );
+
 echo $failures ? "$failures failures\n" : "all passed\n";
 echo 'first copy: ', (int) $copy->id, "\n";
