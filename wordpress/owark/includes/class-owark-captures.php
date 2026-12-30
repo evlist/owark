@@ -44,7 +44,9 @@ class Owark_Captures {
 		$error   = (string) ( $meta['error'] ?? '' );
 		$outcome = $refusal ? self::REFUSED : ( '' === $error && '' !== $file ? self::OK : self::ERROR );
 		$retry   = self::mysql_date( $refusal['retryAt'] ?? null );
-		$page    = $meta['files']['page.html.gz'] ?? array();
+		// A PDF document is described as it is; a page, compressed and not.
+		$document = $meta['files']['document.pdf'] ?? array();
+		$page     = $meta['files']['page.html.gz'] ?? $document;
 		$wpdb->insert(
 			self::table(),
 			self::marks( $target->url, (string) ( $meta['final'] ?? '' ), $meta ) + array(
@@ -58,7 +60,7 @@ class Owark_Captures {
 				'file'              => $file,
 				'size'              => (int) ( $page['size'] ?? 0 ),
 				'sha256'            => (string) ( $page['sha256'] ?? '' ),
-				'uncompressed_size' => (int) ( $page['uncompressed']['size'] ?? 0 ),
+				'uncompressed_size' => (int) ( $page['uncompressed']['size'] ?? $document['size'] ?? 0 ),
 				'code'              => (string) ( $refusal['code'] ?? '' ),
 				'retry_at'          => $retry,
 				'error'             => $error,

@@ -171,11 +171,14 @@ class Owark_Runner {
 			$file = '';
 			if ( is_wp_error( $result ) ) {
 				$result = array(
-					'meta' => array( 'error' => $result->get_error_message() ),
-					'page' => null,
+					'meta'     => array( 'error' => $result->get_error_message() ),
+					'page'     => null,
+					'document' => null,
 				);
-			} elseif ( null !== $result['page'] ) {
-				$file = Owark_Storage::write( $link->url, $result['page'], $result['meta'], $result['thumbnail'] );
+			} elseif ( null !== $result['page'] || null !== $result['document'] ) {
+				$file = null !== $result['page']
+					? Owark_Storage::write( $link->url, $result['page'], $result['meta'], $result['thumbnail'] )
+					: Owark_Storage::write_document( $link->url, $result['document'], $result['meta'] );
 				if ( is_wp_error( $file ) ) {
 					$report['problem'] = $file->get_error_message();
 					break;

@@ -82,6 +82,19 @@ class Owark_Viewer {
 		}
 		$capture = false === $id ? null : self::visible( $id );
 		$html    = $capture ? Owark_Storage::read( $capture->file ) : null;
+		$pdf     = $capture && null === $html ? Owark_Storage::document( $capture->file ) : null;
+		if ( null !== $pdf ) {
+			// The viewer of the browser shows it: a sandbox would stop that.
+			status_header( 200 );
+			header( 'Content-Type: application/pdf' );
+			header( 'Content-Disposition: inline; filename="copy.pdf"' );
+			header( 'Content-Length: ' . strlen( $pdf ) );
+			header( 'X-Content-Type-Options: nosniff' );
+			header( 'X-Robots-Tag: noindex, noarchive' );
+			header( 'Referrer-Policy: no-referrer' );
+			echo $pdf;
+			exit;
+		}
 		if ( null === $html ) {
 			global $wp_query;
 			$wp_query->set_404();

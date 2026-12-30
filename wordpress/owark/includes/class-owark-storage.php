@@ -19,6 +19,7 @@ class Owark_Storage {
 	const PAGE  = '.owark';
 	const META  = '.meta.owark';
 	const THUMB = '.jpg';
+	const PDF   = '.pdf.owark';
 
 	/**
 	 * Directory of all the copies.
@@ -58,6 +59,32 @@ class Owark_Storage {
 	 * @return string|WP_Error Name of the copy, relative to the root, without extension.
 	 */
 	public static function write( $url, $page, array $meta, $thumbnail = null ) {
+		return self::store( $url, self::PAGE, $page, $meta, $thumbnail );
+	}
+
+	/**
+	 * Writes a PDF document and its metadata.
+	 *
+	 * @param string $url      Address.
+	 * @param string $document The document as received.
+	 * @param array  $meta     Metadata of the capture.
+	 * @return string|WP_Error Name of the copy.
+	 */
+	public static function write_document( $url, $document, array $meta ) {
+		return self::store( $url, self::PDF, gzencode( $document ), $meta, null );
+	}
+
+	/**
+	 * Writes a copy of one kind.
+	 *
+	 * @param string      $url       Address.
+	 * @param string      $kind      Extension of the file.
+	 * @param string      $content   Gzip.
+	 * @param array       $meta      Metadata.
+	 * @param string|null $thumbnail JPEG.
+	 * @return string|WP_Error
+	 */
+	private static function store( $url, $kind, $content, array $meta, $thumbnail ) {
 		$root      = self::root();
 		$directory = self::directory( $url );
 		if ( ! wp_mkdir_p( $root . '/' . $directory ) ) {
@@ -67,10 +94,10 @@ class Owark_Storage {
 		$stamp = gmdate( 'Ymd\THis\Z' );
 		$name  = $directory . '/' . $stamp;
 		$i     = 1;
-		while ( file_exists( $root . '/' . $name . self::PAGE ) ) {
+		while ( file_exists( $root . '/' . $name . self::PAGE ) || file_exists( $root . '/' . $name . self::PDF ) ) {
 			$name = $directory . '/' . $stamp . '-' . ( ++$i );
 		}
-		$written = self::put( $root . '/' . $name . self::PAGE, $page )
+		$written = self::put( $root . '/' . $name . $kind, $content )
 			&& self::put( $root . '/' . $name . self::META, gzencode( wp_json_encode( $meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ) );
 		if ( $written && null !== $thumbnail && wp_mkdir_p( self::thumbnails() . '/' . $directory ) ) {
 			// A copy without its image is still a copy.
@@ -108,12 +135,43 @@ class Owark_Storage {
 	 * @return string|null
 	 */
 	public static function read( $name ) {
-		$file = self::root() . '/' . $name . self::PAGE;
+		return self::content( $name, self::PAGE );
+	}
+
+	/**
+	 * The PDF document of a copy.
+	 *
+	 * @param string $name Name given by write_document().
+	 * @return string|null
+	 */
+	public static function document( $name ) {
+		return self::content( $name, self::PDF );
+	}
+
+	/**
+	 * Whether a copy is a PDF document.
+	 *
+	 * @param string $name Name of the copy.
+	 * @return bool
+	 */
+	public static function is_document( $name ) {
+		return '' !== $name && is_file( self::root() . '/' . $name . self::PDF );
+	}
+
+	/**
+	 * What a file of a copy holds.
+	 *
+	 * @param string $name Name of the copy.
+	 * @param string $kind Extension of the file.
+	 * @return string|null
+	 */
+	private static function content( $name, $kind ) {
+		$file = self::root() . '/' . $name . $kind;
 		if ( str_contains( $name, '..' ) || ! is_readable( $file ) ) {
 			return null;
 		}
-		$html = gzdecode( file_get_contents( $file ) );
-		return false === $html ? null : $html;
+		$content = gzdecode( file_get_contents( $file ) );
+		return false === $content ? null : $content;
 	}
 
 	/**

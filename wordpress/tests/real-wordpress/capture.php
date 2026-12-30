@@ -236,11 +236,20 @@ $check( 'a lost connection counts for the address', array( 1, '1' ), array( $rep
 Owark_Queue::capture_again( $mine->link_id, $post );
 Owark_Runner::run( 20 );
 
+// A PDF document is kept as it is.
+$paper = wp_insert_post( array( 'post_title' => 'pdf', 'post_status' => 'publish', 'post_content' => '<a href="http://web/document.pdf">d</a>' ) );
+Owark_Runner::run( 5 );
+$document = $last( 'http://web/document.pdf' );
+$check( 'a PDF is copied', array( 'ok', true, true ), array( $document->outcome, Owark_Storage::is_document( $document->file ), (int) $document->uncompressed_size > 0 ) );
+$check( 'as it was received', '%PDF-1.4', substr( (string) Owark_Storage::document( $document->file ), 0, 8 ) );
+$check( 'and is not read as a page', null, Owark_Storage::read( $document->file ) );
+wp_delete_post( $paper, true );
+
 // Deleted articles: what was copied stays.
 foreach ( array( $post, $other, $old[0], $old[1] ) as $id ) {
 	wp_delete_post( $id, true );
 }
-$check( 'what was copied stays, the rest is forgotten', array( 'http://web/page', 'http://web/page?old' ), $wpdb->get_col( "SELECT url FROM {$wpdb->prefix}owark_links WHERE url LIKE 'http://web/%' ORDER BY url" ) );
+$check( 'what was copied stays, the rest is forgotten', array( 'http://web/document.pdf', 'http://web/page', 'http://web/page?old' ), $wpdb->get_col( "SELECT url FROM {$wpdb->prefix}owark_links WHERE url LIKE 'http://web/%' ORDER BY url" ) );
 $check( 'with the articles it was made for', 4, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}owark_targets WHERE state = 'archived' AND post_id IN ($post,$other,{$old[0]},{$old[1]})" ) - 2 );
 // The queue: its order, and the two actions on a line.
 $first  = wp_insert_post( array( 'post_title' => 'q', 'post_status' => 'publish', 'post_content' => '<a href="http://web/page?q1">1</a><a href="http://web/page?q2">2</a>' ) );

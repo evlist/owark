@@ -22,7 +22,7 @@ class Owark_Service {
 	 * Asks for one capture, compressed.
 	 *
 	 * @param string $url Address.
-	 * @return array|WP_Error With 'meta', 'page' (null without copy) and 'thumbnail' (null without).
+	 * @return array|WP_Error With 'meta', 'page' and 'document' (a PDF; null without) and 'thumbnail' (null without).
 	 */
 	public static function capture( $url ) {
 		$asked    = array(
@@ -59,6 +59,10 @@ class Owark_Service {
 		if ( null !== $page && hash( 'sha256', $page ) !== ( $meta['files']['page.html.gz']['sha256'] ?? '' ) ) {
 			return new WP_Error( 'owark_answer', 'the copy does not match its hash' );
 		}
+		$document = $files['document.pdf'] ?? null;
+		if ( null !== $document && ( ! str_starts_with( $document, '%PDF-' ) || hash( 'sha256', $document ) !== ( $meta['files']['document.pdf']['sha256'] ?? '' ) ) ) {
+			return new WP_Error( 'owark_answer', 'the document does not match its hash' );
+		}
 		// Only an image which is what was announced.
 		$thumbnail = $files['thumb.jpg'] ?? null;
 		if ( null !== $thumbnail && ( ! str_starts_with( $thumbnail, "\xFF\xD8\xFF" ) || hash( 'sha256', $thumbnail ) !== ( $meta['files']['thumb.jpg']['sha256'] ?? '' ) ) ) {
@@ -67,6 +71,7 @@ class Owark_Service {
 		return array(
 			'meta'      => $meta,
 			'page'      => $page,
+			'document'  => $document,
 			'thumbnail' => $thumbnail,
 		);
 	}

@@ -10,6 +10,7 @@ const pages = {
 	'/page': [ 200, 'text/html', '<title>A page é</title><style>p{color:red}</style><p onclick="alert(1)">Copied text<a href="https://example.org/">out</a><script>document.title="changed"</script>' ],
 	// A heavy page: 8 MB which do not compress.
 	'/big': [ 200, 'text/html', `<title>Big</title><p>${ randomBytes( 6 * 1024 * 1024 ).toString( 'base64' ) }</p>` ],
+	'/document.pdf': [ 200, 'application/pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n' ],
 	'/later': [ 429, 'text/html', 'slow down' ],
 };
 

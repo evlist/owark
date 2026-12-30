@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 019: PDF documents
 
-State: proposed.
+State: coded on 2026-12-30, tests pass; not tried on a server.
 
 Depends on: 002, 003, 009.
 
@@ -25,11 +25,14 @@ itself is the copy to keep.
 - Shown by the viewer, to whom may see the copy, as `application/pdf` with
   `X-Content-Type-Options: nosniff`.
 
-## Open
+## Decided
 
-- **Show or download.** A PDF may hold scripts. The viewers of the browsers
-  restrain them, so the risk of showing it from the address of the site is low,
-  not nil; sent as an attachment there is none, but it downloads.
-- **Thumbnail** of the first page: it needs a PDF renderer in the image, so it
-  is left out.
+- (2026-12-30) The document is shown in the browser, not downloaded: a PDF may
+  hold scripts, which the viewers of the browsers restrain; the risk is low.
+- The document goes through the service, though the plugin could download it:
+  the service is isolated from the internal network, and holds the refusals.
+
+## Left
+
+- A thumbnail of the first page needs a PDF renderer in the image.
 - Other documents than PDF (images, office files).
