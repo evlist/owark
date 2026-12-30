@@ -41,6 +41,16 @@ const THUMBNAIL_WIDTH = 320;
 const LOAD_TIMEOUT = 10_000;
 // How many times a page which moves while it is read is read again.
 const READINGS = 3;
+// The share of the time after which the page is taken as it is.
+const HURRY = 0.6;
+// What Google and YouTube keep when one rejects all: the refusal, given in advance.
+const REFUSALS = [ '.youtube.com', '.google.com' ].map( ( domain ) => ( { name: 'SOCS', value: 'CAI', domain, path: '/', secure: true } ) );
+
+/** Whether a capture was stopped by a screen which only asks for consent. */
+export function isConsentScreen( requested, final ) {
+	const host = ( address ) => ( URL.canParse( address ) ? new URL( address ).hostname : '' );
+	return host( final ).startsWith( 'consent.' ) && ! host( requested ).startsWith( 'consent.' );
+}
 
 /** Resolves a file: address and returns it only if it lies in the directory we may read. */
 async function fileInRoot( url, fileRoot ) {
@@ -104,19 +114,22 @@ async function guard( cdp, robots, visited ) {
 }
 
 /** Goes down the page so that what is only loaded on scroll gets loaded. */
-async function scrollThrough( page ) {
-	await page.evaluate( async ( maxScrolls ) => {
-		for ( let i = 0; i < maxScrolls && i * window.innerHeight < document.documentElement.scrollHeight; i++ ) {
+async function scrollThrough( page, until ) {
+	await page.evaluate( async ( [ maxScrolls, deadline ] ) => {
+		for ( let i = 0; i < maxScrolls && Date.now() < deadline && i * window.innerHeight < document.documentElement.scrollHeight; i++ ) {
 			window.scrollTo( 0, i * window.innerHeight );
 			await new Promise( ( resolve ) => setTimeout( resolve, 100 ) );
 		}
 		window.scrollTo( 0, 0 );
-	}, MAX_SCROLLS );
+	}, [ MAX_SCROLLS, until ] );
 }
 
+/** How long to wait for something, without going past the time to hurry. */
+const within = ( delay, hurryAt ) => Math.max( 1, Math.min( delay, hurryAt - Date.now() ) );
+
 /** Waits for the network to be quiet, without failing for the pages that never are. */
-async function settle( page ) {
-	await page.waitForLoadState( 'networkidle', { timeout: IDLE_TIMEOUT } ).catch( () => {} );
+async function settle( page, hurryAt ) {
+	await page.waitForLoadState( 'networkidle', { timeout: within( IDLE_TIMEOUT, hurryAt ) } ).catch( () => {} );
 }
 
 /** The top of the page as it shows now, small; null if it cannot be made. */
@@ -137,23 +150,24 @@ async function takeThumbnail( cdp, { width, height } ) {
 const moved = ( error ) => /context was destroyed|navigated or closed|Cannot find context|SingleFile was not installed/.test( error.message );
 
 /** Reads the page, again if it moves while it is read. */
-async function readPage( page, read ) {
+async function readPage( page, hurryAt, read ) {
 	for ( let reading = 1; ; reading++ ) {
 		try {
 			return await read( reading );
 		} catch ( error ) {
-			if ( reading >= READINGS || ! moved( error ) ) {
+			if ( reading >= READINGS || ! moved( error ) || Date.now() >= hurryAt ) {
 				throw error;
 			}
 			// The time for the new page to come, then to load.
 			await page.waitForTimeout( 1000 );
-			await page.waitForLoadState( 'load', { timeout: LOAD_TIMEOUT } ).catch( () => {} );
-			await settle( page );
+			await page.waitForLoadState( 'load', { timeout: within( LOAD_TIMEOUT, hurryAt ) } ).catch( () => {} );
+			await settle( page, hurryAt );
 		}
 	}
 }
 
-async function visit( browser, target, settings, meta, inspect ) {
+async function visit( browser, target, settings, meta, inspect, progress ) {
+	const hurryAt = Date.now() + settings.timeout * HURRY;
 	const isFile = target.startsWith( 'file:' );
 	const context = await browser.newContext( {
 		viewport: { width: settings.width, height: settings.height },
@@ -162,6 +176,7 @@ async function visit( browser, target, settings, meta, inspect ) {
 		// Some pages forbid what SingleFile does with their text (Trusted Types).
 		bypassCSP: true,
 	} );
+	await context.addCookies( REFUSALS );
 	const page = await context.newPage();
 	// A page which reloads must not be put back where it was read: that may reload it again.
 	await page.addInitScript( () => {
@@ -202,34 +217,48 @@ async function visit( browser, target, settings, meta, inspect ) {
 		await checkPage( page );
 	}
 
+	// When the time runs short, what is still coming is given up.
+	const hurry = setTimeout( () => cdp.send( 'Page.stopLoading' ).catch( () => {} ), settings.timeout * HURRY );
+	page.once( 'close', () => clearTimeout( hurry ) );
+
+	progress.stage = 'loading';
 	try {
-		await page.goto( target, { waitUntil: 'domcontentloaded', timeout: settings.timeout } );
+		await page.goto( target, { waitUntil: 'domcontentloaded', timeout: within( settings.timeout, hurryAt ) } );
 	} catch ( error ) {
 		// Chromium gives an error for a refusal without a body: the answer says why.
-		if ( stopped() || ! answer || answer.status() < 400 ) {
+		// A page still coming when the time runs short is taken as far as it came.
+		const late = Date.now() >= hurryAt && answer;
+		if ( stopped() || ! answer || ( answer.status() < 400 && ! late ) ) {
 			throw stopped() ?? error;
 		}
+		await cdp.send( 'Page.stopLoading' ).catch( () => {} );
 	}
 	// Some resource may never come: the page is taken as it is then.
-	await page.waitForLoadState( 'load', { timeout: LOAD_TIMEOUT } ).catch( () => {} );
-	await settle( page );
+	await page.waitForLoadState( 'load', { timeout: within( LOAD_TIMEOUT, hurryAt ) } ).catch( () => {} );
+	await settle( page, hurryAt );
 	meta.final = page.url();
 	await check();
 
-	meta.consent = await answerBanner();
-	if ( meta.consent ) {
-		await settle( page );
+	progress.stage = 'answering the cookie banner';
+	if ( Date.now() < hurryAt ) {
+		meta.consent = await answerBanner();
+		if ( meta.consent ) {
+			await settle( page, hurryAt );
+		}
 	}
 	// Before going down: what one sees on arriving.
 	const thumbnail = settings.thumbnail ? await takeThumbnail( cdp, settings ) : null;
-	const data = await readPage( page, async ( reading ) => {
+	const data = await readPage( page, hurryAt, async ( reading ) => {
+		const hurried = Date.now() >= hurryAt;
 		// The last time without going down: what moves a page is often that.
-		if ( reading < READINGS ) {
-			await scrollThrough( page );
-			await settle( page );
+		if ( reading < READINGS && ! hurried ) {
+			progress.stage = 'going down the page';
+			await scrollThrough( page, hurryAt );
+			await settle( page, hurryAt );
 		}
 		await inspect?.( page );
-		return collect( page, { still: reading === READINGS } );
+		progress.stage = 'making the copy';
+		return collect( page, { still: reading === READINGS || hurried, hurried } );
 	} );
 	meta.title = data.title;
 	const files = { 'page.html': Buffer.from( data.content ) };
@@ -242,6 +271,9 @@ async function visit( browser, target, settings, meta, inspect ) {
 	// Again: the page may have moved, or said no, while it was being read.
 	meta.final = page.url();
 	await check();
+	if ( isConsentScreen( meta.requested, meta.final ) ) {
+		throw new Error( 'stopped at the consent screen' );
+	}
 	for ( const [ name, content ] of Object.entries( files ) ) {
 		if ( content.length > settings.maxBytes ) {
 			throw new Error( `${ name } is larger than ${ settings.maxBytes } bytes` );
@@ -299,10 +331,11 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 		} );
 		meta.versions.chromium = browser.version();
 		settings.signal?.throwIfAborted();
+		const progress = { stage: 'starting' };
 		const expired = new Promise( ( resolve, reject ) => {
-			timer = setTimeout( () => reject( new Error( `not finished after ${ settings.timeout } ms` ) ), settings.timeout );
+			timer = setTimeout( () => reject( new Error( `not finished after ${ settings.timeout } ms (while ${ progress.stage })` ) ), settings.timeout );
 		} );
-		files = await Promise.race( [ visit( browser, target, settings, meta, inspect ), expired ] );
+		files = await Promise.race( [ visit( browser, target, settings, meta, inspect, progress ), expired ] );
 		if ( settings.gzip && files[ 'page.html' ] ) {
 			const { 'page.html': page, ...others } = files;
 			files = { 'page.html.gz': gzipSync( page ), ...others };

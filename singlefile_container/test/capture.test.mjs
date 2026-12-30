@@ -11,7 +11,7 @@ import { after, before, describe, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
-import { capture, USER_AGENT, DEFAULTS } from '../src/capture.mjs';
+import { capture, isConsentScreen, USER_AGENT, DEFAULTS } from '../src/capture.mjs';
 
 /** A PNG of the given width, to tell the images apart once they are in the copy. */
 function png( width ) {
@@ -97,6 +97,12 @@ before( async () => {
 	server = createServer( ( request, response ) => {
 		agents.push( [ request.url, request.headers[ 'user-agent' ] ] );
 		if ( request.url === '/never' ) {
+			return;
+		}
+		// A page whose end never comes.
+		if ( request.url === '/endless' ) {
+			response.writeHead( 200, { 'Content-Type': 'text/html' } );
+			response.write( '<!doctype html><title>Endless</title><p>ENDLESS</p>' + ' '.repeat( 4096 ) );
 			return;
 		}
 		if ( request.url === '/trusted' ) {
@@ -255,6 +261,26 @@ test( 'a page which reloads each time one goes down is read without going down',
 	const { meta, files } = await capture( `${ base }/reloads` );
 	assert.equal( meta.error, null );
 	assert.match( files[ 'page.html' ].toString(), /RELOADS/ );
+} );
+
+test( 'a page which never finishes is taken as it is, before the time is over', async () => {
+	const { meta, files } = await capture( `${ base }/endless`, { timeout: 20_000 } );
+	assert.equal( meta.error, null );
+	assert.match( files[ 'page.html' ].toString(), /ENDLESS/ );
+} );
+
+test( 'the refusal is given in advance to Google and YouTube', async () => {
+	let cookies = [];
+	await capture( `${ base }/frame`, {}, async ( page ) => {
+		cookies = await page.context().cookies( [ 'https://www.youtube.com/', 'https://consent.google.com/' ] );
+	} );
+	assert.deepEqual( cookies.map( ( { name, value, domain } ) => `${ domain } ${ name }=${ value }` ).sort(), [ '.google.com SOCS=CAI', '.youtube.com SOCS=CAI' ] );
+} );
+
+test( 'a consent screen is not a copy of the page asked', () => {
+	assert.equal( isConsentScreen( 'https://youtube.com/@x', 'https://consent.youtube.com/ml?continue=y' ), true );
+	assert.equal( isConsentScreen( 'https://youtube.com/@x', 'https://www.youtube.com/@x' ), false );
+	assert.equal( isConsentScreen( 'https://consent.example.org/about', 'https://consent.example.org/about' ), false );
 } );
 
 test( 'a page with many frames does not fill the memory', async () => {

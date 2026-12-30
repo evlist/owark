@@ -22,6 +22,7 @@ const DATA = 'owarkPageData';
 const FETCH = '__singleFileFetch';
 // A resource which does not answer is left out after this long, in milliseconds.
 const RESOURCE_TIMEOUT = 10_000;
+const HURRIED_TIMEOUT = 3_000;
 
 /**
  * Chromium joins the values of a header sent several times with line breaks,
@@ -153,7 +154,8 @@ export async function install( cdp, url, allowed ) {
 	}
 
 	// `still`: without the scrolling SingleFile does to get what loads late.
-	return async function collect( page, { still = false } = {} ) {
+	// `hurried`: each resource not there at once is left out.
+	return async function collect( page, { still = false, hurried = false } = {} ) {
 		await attachFrames( page );
 		const { frameTree } = await cdp.send( 'Page.getFrameTree' );
 		const contextId = contexts.get( frameTree.frame.id );
@@ -162,7 +164,11 @@ export async function install( cdp, url, allowed ) {
 		}
 		const names = [ null, null, DATA, null, null, null, null ];
 		const { exceptionDetails } = await cdp.send( 'Runtime.evaluate', {
-			expression: `(${ getPageDataScriptSource.toString() })(${ JSON.stringify( getPageOptions( still ? { ...options, loadDeferredContent: false } : options ) ) },${ JSON.stringify( names ) })`,
+			expression: `(${ getPageDataScriptSource.toString() })(${ JSON.stringify( getPageOptions( {
+				...options,
+				...( still && { loadDeferredContent: false } ),
+				...( hurried && { networkTimeout: HURRIED_TIMEOUT } ),
+			} ) ) },${ JSON.stringify( names ) })`,
 			awaitPromise: true,
 			contextId,
 		} );
