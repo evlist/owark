@@ -37,6 +37,10 @@ export const USER_AGENT = `${ PRODUCT }/${ major }.${ minor } (+https://github.c
 const IDLE_TIMEOUT = 10_000;
 const MAX_SCROLLS = 100;
 const THUMBNAIL_WIDTH = 320;
+// How long the last resources of a page are waited for.
+const LOAD_TIMEOUT = 10_000;
+// How many times a page which moves while it is read is read again.
+const READINGS = 3;
 
 /** Resolves a file: address and returns it only if it lies in the directory we may read. */
 async function fileInRoot( url, fileRoot ) {
@@ -129,14 +133,40 @@ async function takeThumbnail( cdp, { width, height } ) {
 	}
 }
 
+/** Whether an error says that the page went elsewhere, or reloaded, meanwhile. */
+const moved = ( error ) => /context was destroyed|navigated or closed|Cannot find context|SingleFile was not installed/.test( error.message );
+
+/** Reads the page, again if it moves while it is read. */
+async function readPage( page, read ) {
+	for ( let reading = 1; ; reading++ ) {
+		try {
+			return await read( reading );
+		} catch ( error ) {
+			if ( reading >= READINGS || ! moved( error ) ) {
+				throw error;
+			}
+			// The time for the new page to come, then to load.
+			await page.waitForTimeout( 1000 );
+			await page.waitForLoadState( 'load', { timeout: LOAD_TIMEOUT } ).catch( () => {} );
+			await settle( page );
+		}
+	}
+}
+
 async function visit( browser, target, settings, meta, inspect ) {
 	const isFile = target.startsWith( 'file:' );
 	const context = await browser.newContext( {
 		viewport: { width: settings.width, height: settings.height },
 		userAgent: USER_AGENT,
 		acceptDownloads: false,
+		// Some pages forbid what SingleFile does with their text (Trusted Types).
+		bypassCSP: true,
 	} );
 	const page = await context.newPage();
+	// A page which reloads must not be put back where it was read: that may reload it again.
+	await page.addInitScript( () => {
+		history.scrollRestoration = 'manual';
+	} );
 	const answerBanner = await installConsent( page );
 	const cdp = await context.newCDPSession( page );
 	const collect = await install( cdp, meta.requested, resourceFilter( target, settings.fileRoot ) );
@@ -173,13 +203,15 @@ async function visit( browser, target, settings, meta, inspect ) {
 	}
 
 	try {
-		await page.goto( target, { waitUntil: 'load', timeout: settings.timeout } );
+		await page.goto( target, { waitUntil: 'domcontentloaded', timeout: settings.timeout } );
 	} catch ( error ) {
 		// Chromium gives an error for a refusal without a body: the answer says why.
 		if ( stopped() || ! answer || answer.status() < 400 ) {
 			throw stopped() ?? error;
 		}
 	}
+	// Some resource may never come: the page is taken as it is then.
+	await page.waitForLoadState( 'load', { timeout: LOAD_TIMEOUT } ).catch( () => {} );
 	await settle( page );
 	meta.final = page.url();
 	await check();
@@ -190,11 +222,15 @@ async function visit( browser, target, settings, meta, inspect ) {
 	}
 	// Before going down: what one sees on arriving.
 	const thumbnail = settings.thumbnail ? await takeThumbnail( cdp, settings ) : null;
-	await scrollThrough( page );
-	await settle( page );
-	await inspect?.( page );
-
-	const data = await collect( page );
+	const data = await readPage( page, async ( reading ) => {
+		// The last time without going down: what moves a page is often that.
+		if ( reading < READINGS ) {
+			await scrollThrough( page );
+			await settle( page );
+		}
+		await inspect?.( page );
+		return collect( page, { still: reading === READINGS } );
+	} );
 	meta.title = data.title;
 	const files = { 'page.html': Buffer.from( data.content ) };
 	if ( thumbnail ) {

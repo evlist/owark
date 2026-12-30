@@ -20,6 +20,8 @@ export const singleFileVersion = version;
 const WORLD = 'owark';
 const DATA = 'owarkPageData';
 const FETCH = '__singleFileFetch';
+// A resource which does not answer is left out after this long, in milliseconds.
+const RESOURCE_TIMEOUT = 10_000;
 
 /**
  * Chromium joins the values of a header sent several times with line breaks,
@@ -42,7 +44,7 @@ function usableHeaders( headers ) {
  * @returns {Function} Call it with the page after the load to get the data of the copy.
  */
 export async function install( cdp, url, allowed ) {
-	const options = { ...DEFAULT_OPTIONS, url };
+	const options = { ...DEFAULT_OPTIONS, url, networkTimeout: RESOURCE_TIMEOUT };
 	const hook = getHookScriptSource( options );
 	const script = await getScriptSource( options );
 	let data = '';
@@ -150,7 +152,8 @@ export async function install( cdp, url, allowed ) {
 		}
 	}
 
-	return async function collect( page ) {
+	// `still`: without the scrolling SingleFile does to get what loads late.
+	return async function collect( page, { still = false } = {} ) {
 		await attachFrames( page );
 		const { frameTree } = await cdp.send( 'Page.getFrameTree' );
 		const contextId = contexts.get( frameTree.frame.id );
@@ -159,7 +162,7 @@ export async function install( cdp, url, allowed ) {
 		}
 		const names = [ null, null, DATA, null, null, null, null ];
 		const { exceptionDetails } = await cdp.send( 'Runtime.evaluate', {
-			expression: `(${ getPageDataScriptSource.toString() })(${ JSON.stringify( getPageOptions( options ) ) },${ JSON.stringify( names ) })`,
+			expression: `(${ getPageDataScriptSource.toString() })(${ JSON.stringify( getPageOptions( still ? { ...options, loadDeferredContent: false } : options ) ) },${ JSON.stringify( names ) })`,
 			awaitPromise: true,
 			contextId,
 		} );

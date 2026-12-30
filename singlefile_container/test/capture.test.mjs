@@ -78,6 +78,13 @@ const pages = () => ( {
 	// As many frames as a page full of advertisements.
 	'/crowded': [ 'text/html', `<title>Crowded</title><p>CROWDED</p>${ '<iframe src="/frame"></iframe>'.repeat( 150 ) }` ],
 	'/frame': [ 'text/html', '<p>SAME-SITE-FRAME</p>' ],
+	'/waiting': [ 'text/html', '<title>Waiting</title><p>WAITING</p><img src="/never">' ],
+	'/trusted': [ 'text/html', '<title>Trusted</title><p>TRUSTED</p>' ],
+	// Goes elsewhere when one starts to go down, as some pages do.
+	'/moves': [ 'text/html', '<title>Before</title><div style="height:5000px">x</div><script>addEventListener("scroll",()=>location.replace("/moved"),{once:true})</script>' ],
+	'/moved': [ 'text/html', '<title>Moved</title><p>MOVED</p>' ],
+	// Reloads each time one goes down.
+	'/reloads': [ 'text/html', '<title>Reloads</title><p>RELOADS</p><div style="height:5000px">x</div><script>addEventListener("scroll",()=>location.reload(),{once:true})</script>' ],
 	'/other-frame': [ 'text/html', '<p>OTHER-SITE-FRAME</p>' ],
 	'/latin': [ 'text/html', Buffer.from( '<meta http-equiv="content-type" content="text/html; charset=iso-8859-1"><p>été à côté</p>', 'latin1' ) ],
 	'/style.css': [ 'text/css', 'body { color: rgb(1, 2, 3) }' ],
@@ -89,6 +96,12 @@ const pages = () => ( {
 before( async () => {
 	server = createServer( ( request, response ) => {
 		agents.push( [ request.url, request.headers[ 'user-agent' ] ] );
+		if ( request.url === '/never' ) {
+			return;
+		}
+		if ( request.url === '/trusted' ) {
+			response.setHeader( 'Content-Security-Policy', "require-trusted-types-for 'script'" );
+		}
 		const found = pages()[ request.url ];
 		// A header sent twice, as many real servers do.
 		response.setHeader( 'X-Twice', [ 'a', 'b' ] );
@@ -100,7 +113,10 @@ before( async () => {
 	other = `http://localhost:${ server.address().port }`;
 } );
 
-after( () => server.close() );
+after( () => {
+	server.close();
+	server.closeAllConnections();
+} );
 
 /** Opens a copy without network nor JavaScript. */
 async function openCopy( html ) {
@@ -212,6 +228,33 @@ test( 'a banner no rule knows is refused by its button', async () => {
 	assert.equal( meta.consent?.refused, true );
 	assert.match( html, /ANSWERED-reject/ );
 	assert.doesNotMatch( html, /OWN-BANNER/ );
+} );
+
+test( 'a resource which never answers is left out, without waiting for it long', async () => {
+	const start = Date.now();
+	const { meta, files } = await capture( `${ base }/waiting` );
+	assert.equal( meta.error, null );
+	assert.match( files[ 'page.html' ].toString(), /WAITING/ );
+	assert.ok( Date.now() - start < 60_000, `took ${ Date.now() - start } ms` );
+} );
+
+test( 'a page which forbids the handling of its text is captured', async () => {
+	const { meta, files } = await capture( `${ base }/trusted` );
+	assert.equal( meta.error, null );
+	assert.match( files[ 'page.html' ].toString(), /TRUSTED/ );
+} );
+
+test( 'a page which moves while it is read is read again', async () => {
+	const { meta, files } = await capture( `${ base }/moves` );
+	assert.equal( meta.error, null );
+	assert.equal( meta.final, `${ base }/moved` );
+	assert.match( files[ 'page.html' ].toString(), /MOVED/ );
+} );
+
+test( 'a page which reloads each time one goes down is read without going down', async () => {
+	const { meta, files } = await capture( `${ base }/reloads` );
+	assert.equal( meta.error, null );
+	assert.match( files[ 'page.html' ].toString(), /RELOADS/ );
 } );
 
 test( 'a page with many frames does not fill the memory', async () => {
