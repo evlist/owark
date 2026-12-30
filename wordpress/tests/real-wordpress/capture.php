@@ -189,6 +189,36 @@ $check( 'a silent lock is taken over', '', Owark_Runner::run( 1 )['problem'] );
 
 Owark_Runner::run( 20 );
 
+// A capture which kills its run is not taken again at once, and is given up.
+$mine = $target( 'http://web/page', $post );
+Owark_Queue::capture_again( $mine->link_id, $post );
+$die = function () {
+	throw new Exception( 'as a fatal error would' );
+};
+add_filter( 'pre_http_request', $die );
+try {
+	Owark_Runner::run( 1 );
+} catch ( Exception $e ) {
+	delete_option( 'owark_lock' );
+}
+remove_filter( 'pre_http_request', $die );
+$after = $target( 'http://web/page', $post );
+$check( 'counted before it is tried', array( 'pending', '1', true ), array( $after->state, $after->attempts, strtotime( $after->next_try . ' UTC' ) > time() ) );
+Owark_Queue::update_target( $mine->link_id, $post, array( 'attempts' => 5, 'next_try' => null ) );
+$report = Owark_Runner::run( 1 );
+$check( 'given up after too many', array( 1, 'failed', 'the capture never finished' ), array( $report['error'], $target( 'http://web/page', $post )->state, $last( 'http://web/page' )->error ) );
+
+$lost = function () {
+	return new WP_Error( 'http_request_failed', 'cURL error 52: Empty reply from server' );
+};
+Owark_Queue::capture_again( $mine->link_id, $post );
+add_filter( 'pre_http_request', $lost );
+$report = Owark_Runner::run( 1 );
+remove_filter( 'pre_http_request', $lost );
+$check( 'a lost connection counts for the address', array( 1, '1' ), array( $report['error'], $target( 'http://web/page', $post )->attempts ) );
+Owark_Queue::capture_again( $mine->link_id, $post );
+Owark_Runner::run( 20 );
+
 // Deleted articles: what was copied stays.
 foreach ( array( $post, $other, $old[0], $old[1] ) as $id ) {
 	wp_delete_post( $id, true );

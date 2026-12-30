@@ -75,6 +75,8 @@ const pages = () => ( {
 			<button>Personnaliser</button>
 			<button onclick="state.textContent='ANSWERED-accept';notice.remove()">Tout accepter</button>
 		</div>` ],
+	// As many frames as a page full of advertisements.
+	'/crowded': [ 'text/html', `<title>Crowded</title><p>CROWDED</p>${ '<iframe src="/frame"></iframe>'.repeat( 150 ) }` ],
 	'/frame': [ 'text/html', '<p>SAME-SITE-FRAME</p>' ],
 	'/other-frame': [ 'text/html', '<p>OTHER-SITE-FRAME</p>' ],
 	'/latin': [ 'text/html', Buffer.from( '<meta http-equiv="content-type" content="text/html; charset=iso-8859-1"><p>été à côté</p>', 'latin1' ) ],
@@ -210,6 +212,17 @@ test( 'a banner no rule knows is refused by its button', async () => {
 	assert.equal( meta.consent?.refused, true );
 	assert.match( html, /ANSWERED-reject/ );
 	assert.doesNotMatch( html, /OWN-BANNER/ );
+} );
+
+test( 'a page with many frames does not fill the memory', async () => {
+	let peak = 0;
+	const timer = setInterval( () => {
+		peak = Math.max( peak, process.memoryUsage().heapUsed );
+	}, 50 );
+	const { meta } = await capture( `${ base }/crowded` );
+	clearInterval( timer );
+	assert.equal( meta.error, null );
+	assert.ok( peak < 500e6, `heap went up to ${ Math.round( peak / 1e6 ) } MB` );
 } );
 
 test( 'a screenshot is made when asked', async () => {

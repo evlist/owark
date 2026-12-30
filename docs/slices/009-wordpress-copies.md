@@ -11,6 +11,7 @@ State: **coded on 2026-12-29**; tried on a throwaway WordPress with the real ser
 
 - What is captured is a link for an article ([slice 010](010-wordpress-administration.md)). A scheduled task, every minute, asks the service for one capture at a time, **compressed**, and goes on for five minutes (**decided**: PHP only waits, the work is in the container). Never two runs at once; a lock silent for fifteen minutes is taken over. Erasing the captures also drops the one being made. Off until the setting "capture the pages" is checked (*proposed*).
 - A frozen, busy or absent service: nothing is recorded, the next run tries again.
+- An attempt is **counted before it is made**: an address which exhausts the memory of PHP or of the service does not stay first, and is given up after 5.
 - A refusal is final, unless the site says when to come back (429, `robots.txt` out of order). A failure is tried again, later each time, 5 times in all.
 - `wp owark capture run [--limit=N] [--dry-run]` does the same by hand.
 

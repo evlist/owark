@@ -89,6 +89,8 @@ class Owark_Runner {
 			$report['problem'] = 'a run is already under way';
 			return $report;
 		}
+		// A large page is held whole in memory.
+		wp_raise_memory_limit( 'image' );
 		$excluded   = Owark_Settings::get()['excluded'];
 		$generation = self::generation();
 		$end        = $seconds ? time() + $seconds : PHP_INT_MAX;
@@ -112,9 +114,36 @@ class Owark_Runner {
 				Owark_Queue::update_target( $link->link_id, $link->post_id, array( 'next_try' => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ) ) );
 				continue;
 			}
+			if ( (int) $link->attempts >= Owark_Captures::MAX_ATTEMPTS ) {
+				++$report[ Owark_Captures::record( $link, array( 'error' => 'the capture never finished' ) ) ];
+				continue;
+			}
+			// Counted before: an address which stops PHP or the service must not stay first.
+			Owark_Queue::update_target(
+				$link->link_id,
+				$link->post_id,
+				array(
+					'attempts' => (int) $link->attempts + 1,
+					'next_try' => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS * 2 ** (int) $link->attempts ),
+				)
+			);
 			$result = Owark_Service::capture( $link->url );
+			if ( is_wp_error( $result ) && 'owark_unavailable' === $result->get_error_code() ) {
+				// The address was not tried: it waits for the service.
+				Owark_Queue::update_target(
+					$link->link_id,
+					$link->post_id,
+					array(
+						'attempts' => (int) $link->attempts,
+						'next_try' => $link->next_try,
+					)
+				);
+				$report['problem'] = $result->get_error_message();
+				break;
+			}
 			if ( is_wp_error( $result ) && 'owark_answer' !== $result->get_error_code() ) {
-				// Nothing is known about the address: it waits for the service.
+				// The connection was lost during this capture.
+				++$report[ Owark_Captures::record( $link, array( 'error' => $result->get_error_message() ) ) ];
 				$report['problem'] = $result->get_error_message();
 				break;
 			}

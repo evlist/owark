@@ -34,6 +34,10 @@ class Owark_Service {
 			)
 		);
 		if ( is_wp_error( $response ) ) {
+			// Nobody listens: this says nothing about the address.
+			if ( str_contains( $response->get_error_message(), 'cURL error 7' ) ) {
+				return new WP_Error( 'owark_unavailable', $response->get_error_message() );
+			}
 			return $response;
 		}
 		$status = wp_remote_retrieve_response_code( $response );

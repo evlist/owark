@@ -5,15 +5,19 @@
 // rules of autoconsent (MPL-2.0). Nothing is ever accepted.
 
 import { readFile } from 'node:fs/promises';
+import { filterCompactRules } from '../node_modules/@duckduckgo/autoconsent/dist/autoconsent.esm.js';
 
 const PACKAGE = new URL( '../node_modules/@duckduckgo/autoconsent/', import.meta.url );
 const script = await readFile( new URL( 'dist/autoconsent.playwright.js', PACKAGE ), 'utf8' );
-const rules = { compact: JSON.parse( await readFile( new URL( 'rules/compact-rules.json', PACKAGE ) ) ) };
+const rules = JSON.parse( await readFile( new URL( 'rules/compact-rules.json', PACKAGE ) ) );
 
 // How long a banner may take to show, and then to be answered.
 // (An unknown one is only looked for after some tries.)
 const APPEAR = 3_000;
 const ANSWER = 10_000;
+// A page full of advertisements has hundreds of frames, and each one asks for
+// the rules: only the first ones get them, or the memory of the process goes.
+const FRAMES = 20;
 
 const config = {
 	enabled: true,
@@ -39,12 +43,18 @@ export async function installConsent( page ) {
 	let found = null;
 	let done = false;
 	let changed = () => {};
+	let frames = 0;
 
 	await page.exposeBinding( 'autoconsentSendMessage', async ( { frame }, message ) => {
 		const send = ( answer ) => frame.evaluate( ( sent ) => window.autoconsentReceiveMessage( sent ), answer );
 		try {
 			if ( message.type === 'init' ) {
-				await send( { type: 'initResp', config, rules } );
+				const mainFrame = frame === page.mainFrame();
+				if ( mainFrame || frames++ < FRAMES ) {
+					// Only the rules which may apply to this frame.
+					const compact = filterCompactRules( rules, { url: message.url ?? frame.url(), mainFrame } );
+					await send( { type: 'initResp', config, rules: { compact } } );
+				}
 			} else if ( message.type === 'eval' ) {
 				// Some rules ask the frame itself; it is the frame which sent the code.
 				const result = await frame.evaluate( message.code ).catch( () => false );

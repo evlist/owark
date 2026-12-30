@@ -184,7 +184,8 @@ export async function supervise( { interval, socketGroup }, system = debianSyste
 		process.once( signal, () => service.kill( signal ) );
 	}
 	// Without its service the supervisor is of no use: Docker restarts both.
-	service.on( 'exit', ( code ) => {
+	service.on( 'exit', ( code, signal ) => {
+		console.error( `the service ended with ${ signal ?? code }` );
 		clearInterval( timer );
 		process.exit( code ?? 1 );
 	} );

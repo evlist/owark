@@ -347,7 +347,7 @@ class Owark_Queue {
 		global $wpdb;
 		return $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT t.link_id, t.post_id, t.origin, t.attempts, l.url FROM %i t INNER JOIN %i l ON l.id = t.link_id
+				'SELECT t.link_id, t.post_id, t.origin, t.attempts, t.next_try, l.url FROM %i t INNER JOIN %i l ON l.id = t.link_id
 					WHERE t.state = %s AND (t.next_try IS NULL OR t.next_try <= %s)
 					ORDER BY COALESCE(t.next_try = %s, 0) DESC, (t.origin = %s) DESC, t.next_try, t.created DESC, t.link_id LIMIT %d',
 				self::targets_table(),
