@@ -18,7 +18,7 @@ class Owark_Storage {
 
 	const PAGE  = '.owark';
 	const META  = '.meta.owark';
-	const THUMB = '.thumb.owark';
+	const THUMB = '.jpg';
 
 	/**
 	 * Directory of all the copies.
@@ -72,22 +72,33 @@ class Owark_Storage {
 		}
 		$written = self::put( $root . '/' . $name . self::PAGE, $page )
 			&& self::put( $root . '/' . $name . self::META, gzencode( wp_json_encode( $meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ) );
-		if ( $written && null !== $thumbnail ) {
+		if ( $written && null !== $thumbnail && wp_mkdir_p( self::thumbnails() . '/' . $directory ) ) {
 			// A copy without its image is still a copy.
-			self::put( $root . '/' . $name . self::THUMB, $thumbnail );
+			self::put( self::thumbnails() . '/' . $name . self::THUMB, $thumbnail );
 		}
 		return $written ? $name : new WP_Error( 'owark_storage', 'the copy cannot be written' );
 	}
 
 	/**
-	 * The image of a copy.
+	 * Directory of the images, plain files which the web server sends.
+	 *
+	 * @return string
+	 */
+	public static function thumbnails() {
+		return self::root() . '-thumbs';
+	}
+
+	/**
+	 * Address of the image of a copy.
 	 *
 	 * @param string $name Name given by write().
-	 * @return string|null Path, null without image.
+	 * @return string|null Null without image.
 	 */
-	public static function thumbnail( $name ) {
-		$file = self::root() . '/' . $name . self::THUMB;
-		return '' !== $name && ! str_contains( $name, '..' ) && is_readable( $file ) ? $file : null;
+	public static function thumbnail_address( $name ) {
+		if ( '' === $name || ! is_file( self::thumbnails() . '/' . $name . self::THUMB ) ) {
+			return null;
+		}
+		return wp_upload_dir( null, false )['baseurl'] . '/owark-thumbs/' . $name . self::THUMB;
 	}
 
 	/**
@@ -109,7 +120,17 @@ class Owark_Storage {
 	 * Removes the files of all the copies, and nothing else.
 	 */
 	public static function purge() {
-		$root = self::root();
+		self::erase( self::root(), '/\.owark(\.part)?$/' );
+		self::erase( self::thumbnails(), '/\.jpg(\.part)?$/' );
+	}
+
+	/**
+	 * Removes some files of a directory, and the directories they leave empty.
+	 *
+	 * @param string $root    Directory.
+	 * @param string $pattern Which names.
+	 */
+	private static function erase( $root, $pattern ) {
 		if ( ! is_dir( $root ) ) {
 			return;
 		}
@@ -123,7 +144,7 @@ class Owark_Storage {
 				if ( ! ( new FilesystemIterator( $file->getPathname() ) )->valid() ) {
 					rmdir( $file->getPathname() );
 				}
-			} elseif ( preg_match( '/\.owark(\.part)?$/', $file->getFilename() ) ) {
+			} elseif ( preg_match( $pattern, $file->getFilename() ) ) {
 				unlink( $file->getPathname() );
 			}
 		}

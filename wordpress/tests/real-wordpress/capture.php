@@ -59,8 +59,9 @@ $check( 'direct access is refused', "Require all denied\n", file_get_contents( "
 $html = Owark_Storage::read( $copy->file );
 $check( 'the copy has the text and no script of the page', array( true, false, false ), array( str_contains( $html, 'Copied text' ), str_contains( $html, 'alert(1)' ), str_contains( $html, 'document.title' ) ) );
 
-$image = Owark_Storage::thumbnail( $copy->file );
-$check( 'the image of the page is beside', "\xFF\xD8\xFF", null === $image ? '' : substr( file_get_contents( $image ), 0, 3 ) );
+$image = Owark_Storage::thumbnails() . "/{$copy->file}.jpg";
+$check( 'the image of the page is kept apart', "\xFF\xD8\xFF", is_file( $image ) ? substr( file_get_contents( $image ), 0, 3 ) : '' );
+$check( 'and has an address', true, str_ends_with( (string) Owark_Storage::thumbnail_address( $copy->file ), "/uploads/owark-thumbs/{$copy->file}.jpg" ) );
 $old_service = function ( $pre, $args, $url ) use ( &$asked_bodies ) {
 	$asked_bodies[] = $args['body'];
 	return str_contains( $args['body'], 'thumbnail' ) ? array(
@@ -181,6 +182,7 @@ Owark_Runner::run( 30 );
 file_put_contents( "$root/keep.txt", 'mine' );
 $before = count( glob( "$root/web/*/*.owark" ) );
 $check( 'erases all the copies', array( true, true ), array( $before > 0, Owark_Captures::purge() > 0 ) );
+$check( 'no image is left', array(), glob( Owark_Storage::thumbnails() . '/web/*/*' ) );
 $check( 'no file of a copy is left, the rest is', array( array(), true, true ), array( glob( "$root/web/*/*" ), file_exists( "$root/.htaccess" ), file_exists( "$root/keep.txt" ) ) );
 $check( 'no history, and everything waits', array( 0, array( 'pending' ) ), array( (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}owark_captures" ), array_keys( Owark_Queue::states() ) ) );
 Owark_Runner::run( 20 );

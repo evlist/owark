@@ -17,7 +17,6 @@ defined( 'ABSPATH' ) || exit;
 class Owark_Viewer {
 
 	const PARAMETER = 'owark_copy';
-	const THUMBNAIL = 'owark_thumb';
 
 	/**
 	 * No script, no form, no request outside: only what the copy holds.
@@ -29,7 +28,6 @@ class Owark_Viewer {
 	 */
 	public static function register() {
 		add_action( 'template_redirect', array( __CLASS__, 'serve' ), 0 );
-		add_action( 'template_redirect', array( __CLASS__, 'serve_thumbnail' ), 0 );
 	}
 
 	/**
@@ -40,42 +38,6 @@ class Owark_Viewer {
 	 */
 	public static function address( $id ) {
 		return add_query_arg( self::PARAMETER, (int) $id, home_url( '/' ) );
-	}
-
-	/**
-	 * Address of the image of a copy.
-	 *
-	 * @param int $id Capture.
-	 * @return string
-	 */
-	public static function thumbnail_address( $id ) {
-		return add_query_arg( self::THUMBNAIL, (int) $id, home_url( '/' ) );
-	}
-
-	/**
-	 * Sends the image of a copy, to whom may see the copy.
-	 */
-	public static function serve_thumbnail() {
-		$id = filter_input( INPUT_GET, self::THUMBNAIL, FILTER_VALIDATE_INT );
-		if ( null === $id ) {
-			return;
-		}
-		$capture = false === $id ? null : self::visible( $id );
-		$file    = $capture ? Owark_Storage::thumbnail( $capture->file ) : null;
-		if ( null === $file ) {
-			global $wp_query;
-			$wp_query->set_404();
-			status_header( 404 );
-			return;
-		}
-		status_header( 200 );
-		header( 'Content-Type: image/jpeg' );
-		header( 'Content-Length: ' . filesize( $file ) );
-		header( 'X-Content-Type-Options: nosniff' );
-		header( 'X-Robots-Tag: noindex, noarchive' );
-		header( 'Cache-Control: private, max-age=86400' );
-		readfile( $file );
-		exit;
 	}
 
 	/**
