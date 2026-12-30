@@ -23,9 +23,35 @@ export const SERVICE_DEFAULTS = {
 	state: { status: 'ok' },
 	// Called by POST /update, when there is a supervisor.
 	update: null,
+	// One line when a capture starts, and one when it ends.
+	log: ( line ) => console.error( line ),
 };
 
 class Frozen extends Error {}
+
+/** An address as it is written in the log: no password, on one line. */
+function shown( address ) {
+	const url = new URL( address );
+	url.username = '';
+	url.password = '';
+	return url.href;
+}
+
+const megabytes = ( bytes ) => `${ ( bytes / 1e6 ).toFixed( 1 ) } MB`;
+
+/** What the log says of a capture which has ended. */
+function summary( { meta, files }, milliseconds ) {
+	const size = Object.values( files ).reduce( ( sum, content ) => sum + content.length, 0 );
+	const reason = meta.refusal?.reason ?? meta.error;
+	return [
+		outcome( meta ),
+		meta.status && `HTTP ${ meta.status }`,
+		reason && JSON.stringify( reason ),
+		size && megabytes( size ),
+		`${ ( milliseconds / 1000 ).toFixed( 1 ) } s`,
+		`heap ${ megabytes( process.memoryUsage().heapUsed ) }`,
+	].filter( Boolean ).join( ', ' );
+}
 
 class HttpError extends Error {
 	constructor( status, message, headers = {} ) {
@@ -137,7 +163,15 @@ export async function serve( options = {}, capture = realCapture ) {
 		if ( frozen() ) {
 			throw new Frozen();
 		}
-		const result = await queue.add( site, signal, () => capture( url, { ...settings.capture, screenshot, gzip, signal } ) );
+		const result = await queue.add( site, signal, async () => {
+			const address = shown( url );
+			const started = Date.now();
+			// Written before: a capture which takes the process down is named.
+			settings.log( `capture ${ address }` );
+			const done = await capture( url, { ...settings.capture, screenshot, gzip, signal } );
+			settings.log( `done ${ address }: ${ summary( done, Date.now() - started ) }` );
+			return done;
+		} );
 		const body = await archive( result );
 		response.writeHead( 200, {
 			'Content-Type': 'application/x-tar',

@@ -43,6 +43,7 @@ sudo curl --unix-socket "$(docker volume inspect -f '{{.Mountpoint}}' singlefile
 
 - The body is `{"url": "…", "screenshot": false, "gzip": false}`; with `gzip` (option `--gzip` of the commands) the copy comes as `page.html.gz`. `POST /capture` answers 200 with the archive, also for a failure or a refusal: the header `Owark-Result` is `ok`, `error` or `refused`. 400, 405 and 413 are wrong requests; 503 with `Retry-After` means the queue is full.
 - `GET /health` tells whether a capture is running and how many wait.
+- The log (`docker compose logs service`) has a line when a capture starts, with its address, and one when it ends: outcome, HTTP status, reason, size, duration and memory of the process. A capture which takes the service down is the last one started.
 - One capture at a time; a caller that goes away cancels its own.
 - A caller mounts the volume (read-only is enough) and belongs to the group `OWARK_CALLER_GID` (33, `www-data`). `sh test/socket-access.sh` checks who may call.
 - Old archives: a second instance without network, the only one allowed to read `file:` URLs, with its own socket: `OWARK_ARCHIVES=/path docker compose --profile files up -d files`.

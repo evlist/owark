@@ -50,6 +50,21 @@ function fake() {
 	return { calls, capture, started };
 }
 
+test( 'each capture is written in the log, when it starts and when it ends', async () => {
+	const socket = newSocket();
+	const lines = [];
+	const capture = async ( url ) => ( {
+		meta: { requested: url, status: 200, error: null, refusal: null },
+		files: { 'page.html': Buffer.alloc( 2_000_000 ) },
+	} );
+	const service = await serve( { socket, siteDelay: 0, log: ( line ) => lines.push( line ) }, capture );
+	await post( socket, { url: 'http://user:secret@example.org/a\nb' } );
+	await service.close();
+	assert.equal( lines.length, 2 );
+	assert.equal( lines[ 0 ], 'capture http://example.org/ab' );
+	assert.match( lines[ 1 ], /^done http:\/\/example\.org\/ab: ok, HTTP 200, 2\.0 MB, [\d.]+ s, heap [\d.]+ MB$/ );
+} );
+
 describe( 'the service', () => {
 	let web, base, service, socket;
 
