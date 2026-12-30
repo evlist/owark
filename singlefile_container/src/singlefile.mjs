@@ -23,6 +23,8 @@ const FETCH = '__singleFileFetch';
 // A resource which does not answer is left out after this long, in milliseconds.
 const RESOURCE_TIMEOUT = 10_000;
 const HURRIED_TIMEOUT = 3_000;
+// What the data of a page may hold beyond the page itself: it comes as JSON.
+const ROOM = 1.5;
 
 /**
  * Chromium joins the values of a header sent several times with line breaks,
@@ -42,9 +44,10 @@ function usableHeaders( headers ) {
  * @param {object}   cdp     CDP session of the page.
  * @param {string}   url     Address that will be captured.
  * @param {Function} allowed Says whether a resource the page could not fetch may be read.
+ * @param {number}   maxBytes The largest page wanted.
  * @returns {Function} Call it with the page after the load to get the data of the copy.
  */
-export async function install( cdp, url, allowed ) {
+export async function install( cdp, url, allowed, maxBytes ) {
 	const options = { ...DEFAULT_OPTIONS, url, networkTimeout: RESOURCE_TIMEOUT };
 	const hook = getHookScriptSource( options );
 	const script = await getScriptSource( options );
@@ -88,11 +91,16 @@ export async function install( cdp, url, allowed ) {
 			}
 			const chunks = [];
 			let chunk;
+			let size = 0;
 			do {
 				chunk = await cdp.send( 'IO.read', { handle: resource.stream } );
 				chunks.push( Buffer.from( chunk.data, chunk.base64Encoded ? 'base64' : 'utf8' ) );
-			} while ( ! chunk.eof );
+				size += chunks.at( -1 ).length;
+			} while ( ! chunk.eof && size <= maxBytes );
 			await cdp.send( 'IO.close', { handle: resource.stream } );
+			if ( size > maxBytes ) {
+				throw new Error( 'too large' );
+			}
 			return {
 				url: resourceUrl,
 				status: resource.httpStatusCode || 200,
@@ -105,7 +113,13 @@ export async function install( cdp, url, allowed ) {
 			try {
 				if ( name === DATA ) {
 					if ( payload ) {
-						data += payload;
+						// Stopped on the way: a page far too large would fill the memory.
+						if ( data.length + payload.length > maxBytes * ROOM ) {
+							data = '';
+							failed( new Error( `the page is larger than ${ maxBytes } bytes` ) );
+						} else {
+							data += payload;
+						}
 					} else {
 						received( JSON.parse( data ) );
 					}

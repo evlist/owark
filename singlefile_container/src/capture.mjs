@@ -166,6 +166,38 @@ async function readPage( page, hurryAt, read ) {
 	}
 }
 
+/** Whether an answer announces a PDF document. */
+const announcesPdf = ( answer ) => /^\s*application\/pdf\b/i.test( answer?.headers()[ 'content-type' ] ?? '' );
+
+/**
+ * A PDF is kept as it is. It is asked again, outside of the page, with the same
+ * refusals; no redirection is followed, as the guard would not see it.
+ */
+async function takeDocument( context, answer, settings, meta ) {
+	const allowed = async ( response ) => {
+		meta.status = response.status();
+		await checkAnswer( meta.status, await response.headersArray(), { url: answer.url(), statusText: response.statusText(), excerpt: async () => '' } );
+		if ( meta.status >= 300 ) {
+			throw new Error( `HTTP ${ meta.status }` );
+		}
+		if ( Number( response.headers()[ 'content-length' ] ) > settings.maxBytes ) {
+			throw new Error( `the document is larger than ${ settings.maxBytes } bytes` );
+		}
+	};
+	await allowed( answer );
+	const response = await context.request.get( answer.url(), { maxRedirects: 0, timeout: settings.timeout } );
+	await allowed( response );
+	const body = await response.body();
+	if ( body.length > settings.maxBytes ) {
+		throw new Error( `the document is larger than ${ settings.maxBytes } bytes` );
+	}
+	if ( body.subarray( 0, 5 ).toString() !== '%PDF-' ) {
+		throw new Error( 'neither a page nor a PDF document' );
+	}
+	meta.final = answer.url();
+	return { 'document.pdf': body };
+}
+
 async function visit( browser, target, settings, meta, inspect, progress ) {
 	const hurryAt = Date.now() + settings.timeout * HURRY;
 	const isFile = target.startsWith( 'file:' );
@@ -184,7 +216,7 @@ async function visit( browser, target, settings, meta, inspect, progress ) {
 	} );
 	const answerBanner = await installConsent( page );
 	const cdp = await context.newCDPSession( page );
-	const collect = await install( cdp, meta.requested, resourceFilter( target, settings.fileRoot ) );
+	const collect = await install( cdp, meta.requested, resourceFilter( target, settings.fileRoot ), settings.maxBytes );
 	const stopped = isFile
 		? () => null
 		: await guard( cdp, robotsChecker( context.request, settings.timeout ), meta.visited );
@@ -227,11 +259,20 @@ async function visit( browser, target, settings, meta, inspect, progress ) {
 	} catch ( error ) {
 		// Chromium gives an error for a refusal without a body: the answer says why.
 		// A page still coming when the time runs short is taken as far as it came.
+		// Chromium downloads what it does not show: a PDF, or something else.
+		if ( ! stopped() && answer?.status() < 300 && /Download is starting/.test( error.message ) ) {
+			progress.stage = 'reading the document';
+			return takeDocument( context, answer, settings, meta );
+		}
 		const late = Date.now() >= hurryAt && answer;
 		if ( stopped() || ! answer || ( answer.status() < 400 && ! late ) ) {
 			throw stopped() ?? error;
 		}
 		await cdp.send( 'Page.stopLoading' ).catch( () => {} );
+	}
+	if ( announcesPdf( answer ) && answer.status() < 300 ) {
+		progress.stage = 'reading the document';
+		return takeDocument( context, answer, settings, meta );
 	}
 	// Some resource may never come: the page is taken as it is then.
 	await page.waitForLoadState( 'load', { timeout: within( LOAD_TIMEOUT, hurryAt ) } ).catch( () => {} );

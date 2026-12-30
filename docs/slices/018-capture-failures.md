@@ -33,3 +33,7 @@ A resource which takes more than 10 seconds is therefore missing from the copy.
 
 On 2026-12-30: a test of the service for each case, failing without the fix; and
 the public pages concerned, from a development machine. Not tried on a server.
+
+Later the same day, a page sending hundreds of megabytes of data still took the
+service down: what comes is now counted on the way, and the capture fails with
+"the page is larger than … bytes".

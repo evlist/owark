@@ -13,6 +13,8 @@ import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
 import { capture, isConsentScreen, USER_AGENT, DEFAULTS } from '../src/capture.mjs';
 
+const PDF = '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n';
+
 /** A PNG of the given width, to tell the images apart once they are in the copy. */
 function png( width ) {
 	const chunk = ( type, data ) => {
@@ -78,6 +80,7 @@ const pages = () => ( {
 	// As many frames as a page full of advertisements.
 	'/crowded': [ 'text/html', `<title>Crowded</title><p>CROWDED</p>${ '<iframe src="/frame"></iframe>'.repeat( 150 ) }` ],
 	'/frame': [ 'text/html', '<p>SAME-SITE-FRAME</p>' ],
+	'/long': [ 'text/html', `<title>Long</title><p>${ 'word '.repeat( 200_000 ) }</p>` ],
 	'/waiting': [ 'text/html', '<title>Waiting</title><p>WAITING</p><img src="/never">' ],
 	'/trusted': [ 'text/html', '<title>Trusted</title><p>TRUSTED</p>' ],
 	// Goes elsewhere when one starts to go down, as some pages do.
@@ -107,6 +110,22 @@ before( async () => {
 		}
 		if ( request.url === '/trusted' ) {
 			response.setHeader( 'Content-Security-Policy', "require-trusted-types-for 'script'" );
+		}
+		if ( request.url.startsWith( '/document' ) ) {
+			response.writeHead( 200, {
+				'Content-Type': request.url === '/document-untyped' ? 'application/octet-stream' : 'application/pdf',
+				...( request.url === '/document-untyped' && { 'Content-Disposition': 'attachment' } ),
+				...( request.url === '/document-private' && { 'X-Robots-Tag': 'noarchive' } ),
+			} );
+			return response.end( PDF );
+		}
+		if ( request.url === '/archive.zip' ) {
+			response.writeHead( 200, { 'Content-Type': 'application/zip' } );
+			return response.end( 'PK not a document' );
+		}
+		if ( request.url === '/moved-document' ) {
+			response.writeHead( 302, { Location: '/document.pdf' } );
+			return response.end();
 		}
 		const found = pages()[ request.url ];
 		// A header sent twice, as many real servers do.
@@ -281,6 +300,33 @@ test( 'a consent screen is not a copy of the page asked', () => {
 	assert.equal( isConsentScreen( 'https://youtube.com/@x', 'https://consent.youtube.com/ml?continue=y' ), true );
 	assert.equal( isConsentScreen( 'https://youtube.com/@x', 'https://www.youtube.com/@x' ), false );
 	assert.equal( isConsentScreen( 'https://consent.example.org/about', 'https://consent.example.org/about' ), false );
+} );
+
+test( 'a PDF document is kept as it is', async () => {
+	for ( const path of [ '/document.pdf', '/document-untyped', '/moved-document' ] ) {
+		const { meta, files } = await capture( `${ base }${ path }`, { gzip: true, thumbnail: true } );
+		assert.equal( meta.error, null, path );
+		assert.deepEqual( Object.keys( files ), [ 'document.pdf' ] );
+		assert.equal( files[ 'document.pdf' ].toString(), PDF );
+		assert.equal( meta.files[ 'document.pdf' ].size, PDF.length );
+		assert.equal( meta.status, 200 );
+	}
+	assert.equal( ( await capture( `${ base }/moved-document` ) ).meta.final, `${ base }/document.pdf` );
+} );
+
+test( 'a PDF document may be refused, and another download is not kept', async () => {
+	const refused = await capture( `${ base }/document-private` );
+	assert.equal( refused.meta.refusal?.code, 'noarchive.header' );
+	assert.deepEqual( refused.files, {} );
+	const other = await capture( `${ base }/archive.zip` );
+	assert.equal( other.meta.error, 'neither a page nor a PDF document' );
+	assert.deepEqual( other.files, {} );
+} );
+
+test( 'a page far too large is given up while it comes, not held whole', async () => {
+	const { meta, files } = await capture( `${ base }/long`, { maxBytes: 100_000 } );
+	assert.equal( meta.error, 'the page is larger than 100000 bytes' );
+	assert.deepEqual( files, {} );
 } );
 
 test( 'a page with many frames does not fill the memory', async () => {
