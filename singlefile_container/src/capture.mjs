@@ -37,6 +37,8 @@ export const USER_AGENT = `${ PRODUCT }/${ major }.${ minor } (+https://github.c
 const IDLE_TIMEOUT = 10_000;
 const MAX_SCROLLS = 100;
 const THUMBNAIL_WIDTH = 320;
+// The time for what fades, in or out, to be done before the thumbnail.
+const FADE_TIME = 1000;
 // How long the last resources of a page are waited for.
 const LOAD_TIMEOUT = 10_000;
 // How many times a page which moves while it is read is read again.
@@ -287,8 +289,7 @@ async function visit( browser, target, settings, meta, inspect, progress ) {
 			await settle( page, hurryAt );
 		}
 	}
-	// Before going down: what one sees on arriving.
-	const thumbnail = settings.thumbnail ? await takeThumbnail( cdp, settings ) : null;
+	let thumbnail = null;
 	const data = await readPage( page, hurryAt, async ( reading ) => {
 		const hurried = Date.now() >= hurryAt;
 		// The last time without going down: what moves a page is often that.
@@ -296,6 +297,11 @@ async function visit( browser, target, settings, meta, inspect, progress ) {
 			progress.stage = 'going down the page';
 			await scrollThrough( page, hurryAt );
 			await settle( page, hurryAt );
+		}
+		// Once back at the top: what comes late has come, and a banner just answered is gone.
+		if ( settings.thumbnail ) {
+			await page.waitForTimeout( within( FADE_TIME, hurryAt ) );
+			thumbnail = await takeThumbnail( cdp, settings );
 		}
 		await inspect?.( page );
 		progress.stage = 'making the copy';

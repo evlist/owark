@@ -80,6 +80,10 @@ const pages = () => ( {
 	// As many frames as a page full of advertisements.
 	'/crowded': [ 'text/html', `<title>Crowded</title><p>CROWDED</p>${ '<iframe src="/frame"></iframe>'.repeat( 150 ) }` ],
 	'/frame': [ 'text/html', '<p>SAME-SITE-FRAME</p>' ],
+	// The same page, with and without a veil which takes its time to go, as that of a banner.
+	'/plain': [ 'text/html', '<title>Tall</title><p style="height:3000px">UNDER</p>' ],
+	'/veiled': [ 'text/html', `<title>Tall</title><p style="height:3000px">UNDER</p><div id="veil" style="position:fixed;inset:0;background:#000a"></div>
+		<script>addEventListener('scroll', () => setTimeout(() => document.getElementById('veil')?.remove(), 500), { once: true })</script>` ],
 	'/long': [ 'text/html', `<title>Long</title><p>${ 'word '.repeat( 200_000 ) }</p>` ],
 	'/waiting': [ 'text/html', '<title>Waiting</title><p>WAITING</p><img src="/never">' ],
 	'/trusted': [ 'text/html', '<title>Trusted</title><p>TRUSTED</p>' ],
@@ -349,6 +353,11 @@ test( 'a thumbnail of the top of the page is made when asked', async () => {
 	assert.deepEqual( [ image.readUInt16BE( header + 7 ), image.readUInt16BE( header + 5 ) ], [ 320, 225 ] );
 	assert.equal( meta.files[ 'thumb.jpg' ].size, image.length );
 	assert.equal( ( await capture( `${ base }/frame` ) ).files[ 'thumb.jpg' ], undefined );
+} );
+
+test( 'the thumbnail waits for a veil to be gone', async () => {
+	const thumbnail = async ( path ) => ( await capture( `${ base }${ path }`, { thumbnail: true } ) ).files[ 'thumb.jpg' ];
+	assert.ok( ( await thumbnail( '/veiled' ) ).equals( await thumbnail( '/plain' ) ) );
 } );
 
 test( 'a screenshot is made when asked', async () => {

@@ -15,8 +15,10 @@ page, a banner left, a redirection to the home page.
 ## Service
 
 - `thumbnail: true` in a request (`--thumbnail` for the commands) adds
-  `thumb.jpg` to the archive: the top of the page as one arrives on it, after
-  the cookie banner was refused, 320 pixels wide, JPEG. Chromium scales it: no
+  `thumb.jpg` to the archive: the top of the page, after the cookie banner was
+  refused, 320 pixels wide, JPEG. It is taken once back from going down the page,
+  and after a second: taken on arriving, the veil of a banner still fading
+  darkened or emptied it. Chromium scales it: no
   library is added.
 - A thumbnail which cannot be made does not fail the capture.
 
