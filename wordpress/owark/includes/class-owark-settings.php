@@ -30,6 +30,7 @@ class Owark_Settings {
 			'comment_author' => false,
 			'capture'        => false,
 			'check'          => false,
+			'display'        => false,
 			'check_answers'  => 30,
 			'check_failing'  => 7,
 			'check_broken'   => 30,
@@ -104,6 +105,7 @@ class Owark_Settings {
 
 		return $numbers + array(
 			'check'          => ! empty( $input['check'] ),
+			'display'        => ! empty( $input['display'] ),
 			'post_types'     => array_values( array_intersect( $types, array_keys( self::choosable_types() ) ) ),
 			'comments'       => ! empty( $input['comments'] ),
 			'comment_author' => ! empty( $input['comment_author'] ),
@@ -165,6 +167,16 @@ class Owark_Settings {
 									<?php echo esc_html( $label[0] ); ?>
 								</label></p>
 							<?php endforeach; ?>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Readers', 'owark' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[display]" value="1" <?php checked( $settings['display'] ); ?>>
+								<?php esc_html_e( 'Show the state of the links, and the copies', 'owark' ); ?>
+							</label>
+							<p class="description"><?php esc_html_e( 'The copies become public: everybody can read them, and a broken link leads to its copy.', 'owark' ); ?></p>
 						</td>
 					</tr>
 					<tr>

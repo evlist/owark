@@ -128,11 +128,6 @@ $check( 'and only that one', str_replace( array( '<a title="a > b" href="http://
 kses_remove_filters();
 $check( 'a button keeps its element', array( '<a class="wp-block-button__link" >Go</a>', 1 ), Owark_Mender::rewrite( '<a class="wp-block-button__link" href="http://web/nowhere">Go</a>', $old, null ) );
 $check( 'no address but of the web', array( null, null, 'https://a.org/x' ), array( Owark_Mender::address( 'javascript:alert(1)' ), Owark_Mender::address( '/local' ), Owark_Mender::address( ' https://a.org/x ' ) ) );
-$kept = $link( 'http://web/page' );
-Owark_Checks::set_aside( $kept->id );
-$check( 'what is set aside is not checked', array( 'aside', false ), array( Owark_Checks::get( $kept->id )->check_state, in_array( $kept->url, array_column( Owark_Checks::due( 100 ), 'url' ), true ) ) );
-Owark_Checks::ask( $kept->id );
-$check( 'until asked again', array( '', true ), array( Owark_Checks::get( $kept->id )->check_state, in_array( $kept->url, array_column( Owark_Checks::due( 100 ), 'url' ), true ) ) );
 require_once ABSPATH . 'wp-admin/includes/admin.php';
 set_current_screen( 'owark_page_owark-checks' );
 ob_start();
@@ -141,6 +136,64 @@ $html = ob_get_clean();
 $check( 'the page of a link shows its articles before anything', array( true, true ), array( str_contains( $html, 'name="post[]"' ), str_contains( $html, 'the old page' ) ) );
 wp_delete_post( $one, true );
 wp_delete_post( $two, true );
+
+// What the readers see.
+define( 'OWARK_TESTS', true );
+// The pages of the administration were drawn above: back to those of the site.
+unset( $GLOBALS['current_screen'] );
+$dead = 'http://web/gone-for-good';
+$fine = 'http://web/fine';
+$text = '<p><a href="' . $dead . '">dead</a> <a class="x" title="a b" href="' . $fine . '">fine</a> <a href="http://web/nocopy">bare</a> <a href="/local">local</a></p>';
+kses_remove_filters();
+$shown = wp_insert_post( wp_slash( array( 'post_title' => 'shown', 'post_status' => 'publish', 'post_content' => $text ) ) );
+$copy  = function ( $url, $post_id ) use ( $wpdb, $link ) {
+	$wpdb->insert( Owark_Captures::table(), array( 'link_id' => $link( $url )->id, 'post_id' => $post_id, 'captured' => current_time( 'mysql', true ), 'outcome' => 'ok', 'http_status' => 200, 'final_url' => $url, 'title' => '', 'file' => 'x/y.html.gz', 'size' => 1, 'sha256' => '', 'uncompressed_size' => 1, 'code' => '', 'error' => '', 'meta' => '' ) );
+	return (int) $wpdb->insert_id;
+};
+$dead_copy = $copy( $dead, $shown );
+$fine_copy = $copy( $fine, $shown );
+Owark_Checks::decide( $link( $dead )->id, 'broken' );
+$view = function () use ( $shown ) {
+	$GLOBALS['post'] = get_post( $shown );
+	return apply_filters( 'the_content', get_post( $shown )->post_content );
+};
+$entries = function ( $html ) {
+	preg_match_all( '/data-owark-menu="([^"]*)"/', $html, $found );
+	return array_map( fn( $json ) => array_column( json_decode( html_entity_decode( $json, ENT_QUOTES ), true ), 0 ), $found[1] );
+};
+wp_set_current_user( 0 );
+$check( 'off until turned on', false, str_contains( $view(), 'owark-' ) );
+$check( 'and the copies are private', null, Owark_Viewer::visible( $dead_copy ) );
+update_option( Owark_Settings::OPTION, array_merge( Owark_Settings::get(), array( 'display' => true ) ) );
+$html = $view();
+$check( 'a broken link leads to its copy', 1, substr_count( $html, 'href="' . esc_url( Owark_Viewer::address( $dead_copy ) ) . '"' ) );
+$check( 'the classes of the cases', array( 1, 1, 1 ), array( substr_count( $html, 'class="owark-link owark-broken owark-has-copy"' ), substr_count( $html, 'class="x owark-link owark-ok owark-has-copy"' ), substr_count( $html, 'class="owark-link owark-ok owark-no-copy"' ) ) );
+$check( 'the menus of a visitor, none when there is nothing to offer', array( array( 'Try the original address' ), array( 'See the archived copy' ) ), $entries( $html ) );
+$check( 'the menu comes before its link, the rest is kept', array( 1, 1, false ), array( preg_match( '#</button><a class="x owark-link owark-ok owark-has-copy" title="a b" href="' . $fine . '">fine</a>#', $html ), substr_count( $html, '<a href="/local">local</a>' ), str_contains( $html, 'data-owark-n' ) ) );
+$check( 'the copies are public', array( true, true ), array( (bool) Owark_Viewer::visible( $dead_copy ), (bool) Owark_Viewer::visible( $fine_copy ) ) );
+$check( 'the article is not written', $text, get_post( $shown )->post_content );
+add_filter( 'modes_active_mode', fn() => 'print' );
+$check( 'nothing in print', false, str_contains( $view(), 'owark-' ) );
+remove_all_filters( 'modes_active_mode' );
+wp_set_current_user( 1 );
+$check( 'the menu of an administrator', array( 'Try the original address', 'Replace or remove the link', 'Mark the link as OK', 'Let the checker decide', 'Declare the copy unusable' ), $entries( $view() )[0] );
+$editor = wp_insert_user( array( 'user_login' => 'writer' . time(), 'user_pass' => wp_generate_password(), 'role' => 'editor' ) );
+wp_set_current_user( $editor );
+$check( 'the menu of one who writes the article', array( 'Try the original address', 'Replace or remove the link' ), $entries( $view() )[0] );
+$check( 'who may mend it there only', array( true, false ), array( Owark_Mend_Page::may( $link( $dead )->id, $shown ), Owark_Mend_Page::may( $link( $dead )->id, 0 ) ) );
+wp_set_current_user( 0 );
+Owark_Checks::withhold( $link( $dead )->id, true );
+$check( 'a copy declared unusable is refused and not led to', array( null, true ), array( Owark_Viewer::visible( $dead_copy ), str_contains( $view(), 'owark-broken owark-no-copy' ) ) );
+Owark_Checks::decide( $link( $dead )->id, 'ok' );
+$check( 'a decision wins, and the link is still checked', array( false, true ), array( Owark_Checks::is_broken( $link( $dead ) ), in_array( $dead, array_column( Owark_Checks::due( 100 ), 'url' ), true ) ) );
+Owark_Checks::record( $link( $dead ), array( 'kind' => 'gone', 'status' => 404, 'error' => 'HTTP 404', 'new_url' => '' ) );
+$check( 'and stays when the checker disagrees', array( 'ok', false, 1 ), array( $link( $dead )->decision, Owark_Checks::is_broken( $link( $dead ) ), Owark_Checks::lines( 'decided', '', 10, 0 )['total'] ) );
+$wpdb->update( $wpdb->prefix . 'owark_links', array( 'decision' => '', 'check_state' => 'aside' ), array( 'url' => $fine ) );
+Owark_Queue::install();
+$check( 'what was set aside is decided OK', array( 'ok', '' ), array( $link( $fine )->decision, $link( $fine )->check_state ) );
+wp_delete_post( $shown, true );
+$check( 'no article, no public copy', null, Owark_Viewer::visible( $fine_copy ) );
+update_option( Owark_Settings::OPTION, array_merge( Owark_Settings::get(), array( 'display' => false ) ) );
 
 // The page.
 wp_set_current_user( 1 );

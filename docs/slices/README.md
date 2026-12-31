@@ -19,7 +19,7 @@ A slice is documented here before it is coded.
 | [008](008-wordpress-links.md) | The WordPress plugin collects the links; settings | 003 | coded, tried on a throwaway WordPress |
 | [009](009-wordpress-copies.md) | Captures, storage and display of the copies | 008, 004 | coded, tried on a throwaway WordPress |
 | [010](010-wordpress-administration.md) | One copy for each article; a page to follow the collection | 009 | coded, tried on a throwaway WordPress |
-| [011](011-display.md) | How the readers see the links and their copies | 010, 022, 024 | written, not coded |
+| [011](011-display.md) | How the readers see the links and their copies | 010, 022, 024 | coded, tests pass; not tried on a server |
 | [012](012-broken-links.md) | Broken links found while copying | 009, 014 | coded, tests pass and tried on a server |
 | [013](013-cookie-banners-and-purge.md) | Cookie banners refused; captures erased | 003, 010 | coded, tried on a throwaway WordPress |
 | [014](014-checking-the-archives.md) | Checking the archives: a sortable table, filters, grouped capture | 010, 013 | coded, tried on a throwaway WordPress |

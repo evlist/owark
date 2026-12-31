@@ -5,16 +5,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 011: how the readers see the links and their copies
 
-State: written on 2026-12-31, not coded. Depends on: 010, 022, 024.
+State: coded on 2026-12-31, tests pass and tried on a throwaway WordPress; not
+tried on a server. Depends on: 010, 022, 024.
 The reports of the readers are [slice 026](026-reports.md).
 
-Each point is **decided** unless marked *proposed*.
+Each point is **decided**; those once proposed were accepted on 2026-12-31.
 
 ## What is known of a link
 
 - **State shown: OK or broken.** The decision of an administrator wins over the
   checker. A link which cannot be checked, or whose state is unknown, is OK until
-  something says otherwise. *Proposed:* failing is still OK, and a failure seen
+  something says otherwise. Failing is still OK, and a failure seen
   while capturing (slice 012) counts only once the checker confirms it.
 - **Usable copy: yes or no.** There is a copy, and no administrator declared it
   unusable. That of the article, else the latest of the link.
@@ -22,7 +23,7 @@ Each point is **decided** unless marked *proposed*.
 A decision of an administrator stays when the checker disagrees; the
 disagreement is shown to them in the link checker.
 
-*Proposed:* "Set aside" (slice 024) becomes the decision "OK": the link goes on
+"Set aside" (slice 024) becomes the decision "OK": the link goes on
 being checked.
 
 ## The four cases
@@ -41,7 +42,7 @@ being checked.
 | See the copy, try the address | yes | yes | yes |
 | Say broken or OK | report (026) | report (026) | changes the state |
 | Replace the link, in this article | no | yes | yes |
-| *Proposed:* declare the copy unusable | no | no | yes |
+| Declare the copy unusable | no | no | yes |
 
 ## In the page
 
@@ -54,7 +55,7 @@ being checked.
 - Without JavaScript, the broken links still lead to the copies.
 - Not in the feeds, in print, nor in the books of Otherguise.
 - The menu can get other entries later (the other copies, the Web Archive).
-- *Proposed:* off until turned on in the settings. The links of comments are left
+- Off until turned on in the settings. The links of comments are left
   as they are for now.
 
 ## The copies become public
@@ -65,15 +66,20 @@ for it to be withdrawn.
 
 - The copy says its source and date, is not indexed, and runs no script (as now).
 - "Unusable" withdraws it at once.
-- [USER_AGENTS.md](../../USER_AGENTS.md) says the copies are private: to change
-  with the code.
+- [USER_AGENTS.md](../../USER_AGENTS.md) says who sees the copies.
 
-## To settle while coding
+## As coded
 
-- "Replace" for someone who can edit the article: the page of slice 024, limited
-  to that article.
-- Pages kept by a cache must be purged when a state changes.
-- The menu must work with the keyboard and on a telephone.
+- Declaring a copy unusable withholds **all the copies of the link**.
+- A link whose menu would be empty gets no icon: a visitor on an OK link
+  without copy, until the reports (026).
+- "Replace or remove", from the page, changes that article alone, for those who
+  can edit it.
+- The articles of a link are cleaned from the cache (`clean_post_cache`) when
+  what is shown of it changes; whether a given cache plugin listens is not known.
+- The filter `owark_display_links` turns the display off for a page. Another
+  mode than `web` of Otherguise does (books, print).
+- Printing from the browser puts the addresses of the article back.
 
 ## Checks
 

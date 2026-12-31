@@ -17,7 +17,8 @@ Depends on: 022, 023. The replacement by our copy depends on 011.
 - Replace the address by a new one (the one of a permanent redirection is
   offered).
 - Remove the link, keeping its text.
-- Set aside: the link is fine, or is to stay as it is.
+- Set aside: the link is fine, or is to stay as it is. Since slice 011, the
+  decision "OK": the link goes on being checked.
 - *Not coded:* replace by our copy, once readers can see copies (slice 011). Showing them the
   page of others is publishing it again: a question of rights to settle there.
 

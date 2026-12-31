@@ -39,7 +39,6 @@ class Owark_Checks_Page {
 			Owark_Checks::UNKNOWN     => __( 'Unknown', 'owark' ),
 			Owark_Checks::UNCHECKABLE => __( 'Not checkable', 'owark' ),
 			Owark_Checks::ANSWERS     => __( 'Answers', 'owark' ),
-			Owark_Checks::ASIDE       => __( 'Set aside', 'owark' ),
 			''                        => __( 'Not checked', 'owark' ),
 		);
 	}
@@ -86,11 +85,6 @@ class Owark_Checks_Page {
 	 */
 	public static function render() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			return;
-		}
-		$mend = (int) filter_input( INPUT_GET, 'mend', FILTER_VALIDATE_INT );
-		if ( $mend ) {
-			Owark_Mend_Page::render( $mend );
 			return;
 		}
 		require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';

@@ -86,9 +86,9 @@ class Owark_Checks_Table extends WP_List_Table {
 	 * @return array
 	 */
 	protected function get_views() {
-		$states = Owark_Checks::states();
-		$base   = Owark_Menu::address( Owark_Checks_Page::PAGE );
-		$views  = array(
+		$states                         = Owark_Checks::states();
+		$base                           = Owark_Menu::address( Owark_Checks_Page::PAGE );
+		$views                          = array(
 			'all' => sprintf(
 				'<a href="%1$s"%2$s>%3$s <span class="count">(%4$d)</span></a>',
 				esc_url( $base ),
@@ -96,6 +96,13 @@ class Owark_Checks_Table extends WP_List_Table {
 				esc_html__( 'All', 'owark' ),
 				array_sum( $states )
 			),
+		);
+		$views[ Owark_Checks::DECIDED ] = sprintf(
+			'<a href="%1$s"%2$s>%3$s <span class="count">(%4$d)</span></a>',
+			esc_url( add_query_arg( 'state', Owark_Checks::DECIDED, $base ) ),
+			Owark_Checks::DECIDED === $this->state ? ' class="current"' : '',
+			esc_html__( 'Decided', 'owark' ),
+			Owark_Checks::decided()
 		);
 		foreach ( Owark_Checks_Page::labels() as $state => $label ) {
 			$key           = '' === $state ? 'never' : $state;
@@ -136,7 +143,7 @@ class Owark_Checks_Table extends WP_List_Table {
 		if ( $item->check_url ) {
 			echo '<br>' . esc_html__( 'Moved to:', 'owark' ) . ' <a href="' . esc_url( $item->check_url ) . '" target="_blank" rel="noopener noreferrer" style="word-break:break-all">' . esc_html( $item->check_url ) . '</a>';
 		}
-		$check   = wp_nonce_url(
+		$check     = wp_nonce_url(
 			add_query_arg(
 				array(
 					'action'  => Owark_Checks_Page::CHECK,
@@ -146,22 +153,21 @@ class Owark_Checks_Table extends WP_List_Table {
 			),
 			Owark_Checks_Page::CHECK
 		);
-		$actions = array(
+		$actions   = array(
 			'mend'  => '<a href="' . esc_url( Owark_Mend_Page::address( $item->id ) ) . '">' . esc_html__( 'Replace or remove', 'owark' ) . '</a>',
 			'check' => '<a href="' . esc_url( $check ) . '">' . esc_html__( 'Check now', 'owark' ) . '</a>',
 		);
-		if ( Owark_Checks::ASIDE !== $item->check_state ) {
-			$aside            = wp_nonce_url(
-				add_query_arg(
-					array(
-						'action'  => Owark_Mend_Page::ASIDE,
-						'link_id' => (int) $item->id,
-					),
-					admin_url( 'admin-post.php' )
-				),
-				Owark_Mend_Page::ASIDE
-			);
-			$actions['aside'] = '<a href="' . esc_url( $aside ) . '">' . esc_html__( 'Set aside', 'owark' ) . '</a>';
+		$decisions = array(
+			'ok'     => __( 'Mark as OK', 'owark' ),
+			'broken' => __( 'Mark as broken', 'owark' ),
+			'auto'   => __( 'Let the checker decide', 'owark' ),
+		);
+		unset( $decisions[ $item->decision ? $item->decision : 'auto' ] );
+		foreach ( $decisions as $what => $label ) {
+			$actions[ $what ] = '<a href="' . esc_url( Owark_Display::action( $item->id, $what ) ) . '">' . esc_html( $label ) . '</a>';
+		}
+		if ( $item->no_copy ) {
+			$actions['restore'] = '<a href="' . esc_url( Owark_Display::action( $item->id, 'restore' ) ) . '">' . esc_html__( 'Show the copy again', 'owark' ) . '</a>';
 		}
 		echo wp_kses_post( $this->row_actions( $actions, true ) );
 	}
@@ -192,6 +198,14 @@ class Owark_Checks_Table extends WP_List_Table {
 	 * @param object $item Link.
 	 */
 	protected function column_state( $item ) {
+		if ( $item->decision ) {
+			echo '<strong>' . esc_html( 'ok' === $item->decision ? __( 'Decided: OK', 'owark' ) : __( 'Decided: broken', 'owark' ) ) . '</strong><br>';
+			// The decision stays; a checker which disagrees is told.
+			$disagrees = 'ok' === $item->decision ? Owark_Checks::BROKEN === $item->check_state || Owark_Checks::FAILING === $item->check_state : Owark_Checks::ANSWERS === $item->check_state || Owark_Checks::RETURNED === $item->check_state;
+			if ( $disagrees ) {
+				echo esc_html__( 'The checker disagrees:', 'owark' ) . ' ';
+			}
+		}
 		echo esc_html( Owark_Checks_Page::labels()[ $item->check_state ] ?? $item->check_state );
 		if ( $item->check_error ) {
 			echo '<br>' . esc_html( $item->check_error );

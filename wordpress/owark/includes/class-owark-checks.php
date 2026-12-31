@@ -26,7 +26,7 @@ class Owark_Checks {
 	const BROKEN      = 'broken';
 	const UNKNOWN     = 'unknown';
 	const UNCHECKABLE = 'uncheckable';
-	const ASIDE       = 'aside';
+	const DECIDED     = 'decided';
 
 	/**
 	 * Hooks.
@@ -68,11 +68,10 @@ class Owark_Checks {
 		global $wpdb;
 		return $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT l.* FROM %i l WHERE l.check_state <> %s AND (l.check_next IS NULL OR l.check_next <= %s)
+				'SELECT l.* FROM %i l WHERE (l.check_next IS NULL OR l.check_next <= %s)
 					AND EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id)
 					ORDER BY COALESCE(l.check_next = %s, 0) DESC, l.check_next IS NOT NULL, l.check_next, l.id LIMIT %d',
 				Owark_Queue::links_table(),
-				self::ASIDE,
 				current_time( 'mysql', true ),
 				Owark_Queue::citations_table(),
 				Owark_Queue::ASKED,
@@ -181,6 +180,9 @@ class Owark_Checks {
 				'check_next'   => self::in_days( $days ),
 			)
 		);
+		if ( ! $link->decision && ( self::BROKEN === $state ) !== $broken ) {
+			self::purge( $link->id );
+		}
 		return $state;
 	}
 
@@ -207,19 +209,49 @@ class Owark_Checks {
 	}
 
 	/**
-	 * Leaves a link as it is: it is not checked any more.
+	 * Whether the readers are told that a link is broken: what an administrator
+	 * decided, else what the checker found.
+	 *
+	 * @param object $link Row of the link.
+	 * @return bool
+	 */
+	public static function is_broken( $link ) {
+		return $link->decision ? 'broken' === $link->decision : self::BROKEN === $link->check_state;
+	}
+
+	/**
+	 * The decision of an administrator. The link goes on being checked.
+	 *
+	 * @param int    $link_id  Link.
+	 * @param string $decision 'ok', 'broken', or '' to leave it to the checker.
+	 */
+	public static function decide( $link_id, $decision ) {
+		if ( in_array( $decision, array( '', 'ok', 'broken' ), true ) ) {
+			self::update( $link_id, array( 'decision' => $decision ) );
+			self::purge( $link_id );
+		}
+	}
+
+	/**
+	 * Takes the copies of a link from the readers, or gives them back.
+	 *
+	 * @param int  $link_id  Link.
+	 * @param bool $withheld Whether they are unusable.
+	 */
+	public static function withhold( $link_id, $withheld ) {
+		self::update( $link_id, array( 'no_copy' => (int) $withheld ) );
+		self::purge( $link_id );
+	}
+
+	/**
+	 * The pages holding a link are not what they were: caches listen to this.
 	 *
 	 * @param int $link_id Link.
 	 */
-	public static function set_aside( $link_id ) {
-		self::update(
-			$link_id,
-			array(
-				'check_state' => self::ASIDE,
-				'check_since' => current_time( 'mysql', true ),
-				'check_next'  => null,
-			)
-		);
+	private static function purge( $link_id ) {
+		foreach ( self::articles( $link_id ) as $post_id ) {
+			clean_post_cache( $post_id );
+		}
 	}
 
 	/**
@@ -229,16 +261,7 @@ class Owark_Checks {
 	 * @return bool False if there is no such link.
 	 */
 	public static function ask( $link_id ) {
-		$link   = self::get( $link_id );
-		$values = array( 'check_next' => Owark_Queue::ASKED );
-		// What was set aside comes back, as new.
-		if ( $link && self::ASIDE === $link->check_state ) {
-			$values += array(
-				'check_state' => '',
-				'check_fails' => 0,
-			);
-		}
-		return $link && false !== self::update( $link_id, $values );
+		return self::get( $link_id ) && false !== self::update( $link_id, array( 'check_next' => Owark_Queue::ASKED ) );
 	}
 
 	/**
@@ -248,20 +271,37 @@ class Owark_Checks {
 	 */
 	public static function states() {
 		global $wpdb;
-		$rows = $wpdb->get_results(
+		$rows   = $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT l.check_state AS state, COUNT(*) AS number FROM %i l WHERE EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id) GROUP BY l.check_state',
 				Owark_Queue::links_table(),
 				Owark_Queue::citations_table()
 			)
 		);
-		return array_map( 'intval', wp_list_pluck( $rows, 'number', 'state' ) );
+		$states = array_map( 'intval', wp_list_pluck( $rows, 'number', 'state' ) );
+		return $states;
+	}
+
+	/**
+	 * How many links an administrator decided about.
+	 *
+	 * @return int
+	 */
+	public static function decided() {
+		global $wpdb;
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM %i l WHERE l.decision <> '' AND EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id)",
+				Owark_Queue::links_table(),
+				Owark_Queue::citations_table()
+			)
+		);
 	}
 
 	/**
 	 * The lines of the page of the checker: what changed last first.
 	 *
-	 * @param string|null $state  One state, '' for never checked, null for all.
+	 * @param string|null $state  One state, '' for never checked, 'decided', null for all.
 	 * @param string      $search Part of an address.
 	 * @param int         $limit  How many.
 	 * @param int         $offset From.
@@ -273,22 +313,24 @@ class Owark_Checks {
 		$like  = '%' . $wpdb->esc_like( $search ) . '%';
 		$total = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				'SELECT COUNT(*) FROM %i l WHERE EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id) AND (%d = 1 OR l.check_state = %s) AND l.url LIKE %s',
+				'SELECT COUNT(*) FROM %i l WHERE EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id) AND (%d = 1 OR l.check_state = %s OR (%d = 1 AND LENGTH(l.decision) > 0)) AND l.url LIKE %s',
 				Owark_Queue::links_table(),
 				Owark_Queue::citations_table(),
 				$all,
 				(string) $state,
+				self::DECIDED === $state ? 1 : 0,
 				$like
 			)
 		);
 		$rows  = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT l.* FROM %i l WHERE EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id) AND (%d = 1 OR l.check_state = %s) AND l.url LIKE %s
+				'SELECT l.* FROM %i l WHERE EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id) AND (%d = 1 OR l.check_state = %s OR (%d = 1 AND LENGTH(l.decision) > 0)) AND l.url LIKE %s
 					ORDER BY l.check_since DESC, l.id DESC LIMIT %d OFFSET %d',
 				Owark_Queue::links_table(),
 				Owark_Queue::citations_table(),
 				$all,
 				(string) $state,
+				self::DECIDED === $state ? 1 : 0,
 				$like,
 				$limit,
 				$offset

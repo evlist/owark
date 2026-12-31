@@ -37,8 +37,10 @@ protections against robots.
 
 ## About the copies
 
-The copies are made for the site which links to the page, and are shown to its
-administrators only.
+The copies are made for the site which links to the page. Unless that site
+chooses to show them to its readers, only its administrators see them. A copy
+shown says where it comes from and when it was made, is kept out of the search
+engines and runs no script. To have one withdrawn, ask the site which shows it.
 
 ## Contact
 

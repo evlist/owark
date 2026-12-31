@@ -124,6 +124,7 @@ $check(
 		'check_broken'   => 30,
 		'broken_after'   => 4,
 		'check'          => false,
+		'display'        => false,
 		'post_types'     => array( 'page' ),
 		'comments'       => true,
 		'comment_author' => false,

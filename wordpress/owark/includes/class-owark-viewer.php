@@ -41,7 +41,9 @@ class Owark_Viewer {
 	}
 
 	/**
-	 * The capture that may be shown: to an administrator, until there are rules of display.
+	 * The capture that may be shown: to an administrator; to everybody once the
+	 * links are shown with their copies, unless the copy was declared unusable or
+	 * no article cites the link any more.
 	 *
 	 * @param int $id Capture.
 	 * @return object|null
@@ -51,7 +53,14 @@ class Owark_Viewer {
 		if ( ! $capture || '' === $capture->file ) {
 			return null;
 		}
-		return current_user_can( 'manage_options' ) ? $capture : null;
+		if ( current_user_can( 'manage_options' ) ) {
+			return $capture;
+		}
+		if ( ! Owark_Settings::get()['display'] ) {
+			return null;
+		}
+		$link = Owark_Checks::get( $capture->link_id );
+		return $link && ! $link->no_copy && Owark_Checks::articles( $link->id ) ? $capture : null;
 	}
 
 	/**

@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Queue {
 
-	const SCHEMA         = 5;
+	const SCHEMA         = 6;
 	const SCHEMA_OPTION  = 'owark_schema';
 	const STATE_PENDING  = 'pending';
 	const STATE_ARCHIVED = 'archived';
@@ -93,6 +93,8 @@ class Owark_Queue {
 				checked datetime NULL,
 				check_since datetime NULL,
 				check_next datetime NULL,
+				decision varchar(10) NOT NULL DEFAULT '',
+				no_copy tinyint unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id),
 				UNIQUE KEY url_hash (url_hash),
 				KEY site (site),
@@ -152,6 +154,8 @@ class Owark_Queue {
 				KEY outcome (outcome)
 			) $collate;"
 		);
+		// "Set aside" of the previous version is the decision that the link is OK.
+		$wpdb->query( $wpdb->prepare( "UPDATE %i SET decision = 'ok', check_state = '', check_next = NULL WHERE check_state = 'aside'", $links ) );
 		self::reindex();
 		update_option( self::SCHEMA_OPTION, self::SCHEMA, true );
 	}

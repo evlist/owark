@@ -1,0 +1,87 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* :where() keeps these weak: a theme styles them as it likes. */
+:where(.owark-menu) {
+	display: inline-block;
+	margin: 0 0.15em 0 0;
+	padding: 0 0.15em;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 0.8em;
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0.4;
+}
+
+.owark-menu[hidden] {
+	display: none;
+}
+
+:where(.owark-menu)::before {
+	content: "\25BE";
+}
+
+:where(.owark-menu:hover, .owark-menu:focus-visible, .owark-menu[aria-expanded="true"]) {
+	opacity: 1;
+}
+
+:where(.owark-menu-broken) {
+	color: #b32d2e;
+	opacity: 1;
+}
+
+:where(.owark-menu-broken)::before {
+	content: "\26A0";
+}
+
+:where(a.owark-broken.owark-no-copy) {
+	text-decoration: line-through;
+}
+
+.owark-list {
+	position: absolute;
+	z-index: 100000;
+	min-width: 14em;
+	max-width: calc(100vw - 16px);
+	margin: 0;
+	padding: 4px 0;
+	list-style: none;
+	border: 1px solid #ccc;
+	border-radius: 4px;
+	background: #fff;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+	font: 14px/1.4 sans-serif;
+	text-align: left;
+}
+
+.owark-list li {
+	margin: 0;
+}
+
+.owark-list a {
+	display: block;
+	padding: 8px 12px;
+	color: #1e1e1e;
+	text-decoration: none;
+}
+
+.owark-list a:hover,
+.owark-list a:focus {
+	background: #f0f0f0;
+}
+
+@media print {
+	.owark-menu,
+	.owark-list {
+		display: none;
+	}
+
+	:where(a.owark-broken.owark-no-copy) {
+		text-decoration: none;
+	}
+}

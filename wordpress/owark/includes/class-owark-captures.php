@@ -189,6 +189,30 @@ class Owark_Captures {
 	}
 
 	/**
+	 * The copy shown for a link in an article: that of the article, else the
+	 * latest of the link.
+	 *
+	 * @param int $link_id Link.
+	 * @param int $post_id Article.
+	 * @return int Capture, 0 without any.
+	 */
+	public static function shown_copy( $link_id, $post_id ) {
+		global $wpdb;
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT c.id FROM %i c LEFT JOIN %i t ON t.capture_id = c.id AND t.link_id = c.link_id AND t.post_id = %d
+					WHERE c.link_id = %d AND c.file <> %s ORDER BY t.post_id IS NULL, c.post_id <> %d, c.id DESC LIMIT 1',
+				self::table(),
+				Owark_Queue::targets_table(),
+				$post_id,
+				$link_id,
+				'',
+				$post_id
+			)
+		);
+	}
+
+	/**
 	 * The copies of a link.
 	 *
 	 * @param int $link_id Link.
