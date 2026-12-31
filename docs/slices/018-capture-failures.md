@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 018: pages which failed to be captured
 
-State: coded on 2026-12-30.
+State: coded, tests pass; tried on a server on 2026-12-31.
 
 Depends on: 001, 003.
 

@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 019: PDF documents
 
-State: coded on 2026-12-30, tests pass; not tried on a server.
+State: coded, tests pass; tried on a server on 2026-12-31.
 
 Depends on: 002, 003, 009.
 

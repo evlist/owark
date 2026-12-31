@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 012: broken links found while copying
 
-State: coded on 2026-12-31, tests pass; not tried on a server.
+State: coded, tests pass; tried on a server on 2026-12-31.
 
 Depends on: 009, 014.
 

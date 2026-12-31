@@ -5,8 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 020: consent screens and endless pages
 
-State: coded on 2026-12-30, tests pass; the consent screen and the parked pages
-not tried on a server.
+State: coded, tests pass; tried on a server on 2026-12-31.
 
 Depends on: 013, 018.
 

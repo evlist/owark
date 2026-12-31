@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 021: waiting with a ticket
 
-State: coded on 2026-12-31, tests pass; not tried on a server, nor with two sites.
+State: coded, tests pass; tried on a server on 2026-12-31.
 
 Depends on: 003, 009.
 
