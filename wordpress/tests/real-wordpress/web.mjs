@@ -11,11 +11,13 @@ const pages = {
 	// A heavy page: 8 MB which do not compress.
 	'/big': [ 200, 'text/html', `<title>Big</title><p>${ randomBytes( 6 * 1024 * 1024 ).toString( 'base64' ) }</p>` ],
 	'/document.pdf': [ 200, 'application/pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n' ],
+	'/': [ 200, 'text/html', '<title>Home</title><p>Welcome' ],
+	'/moved-home': [ 301, 'text/html', '' ],
 	'/later': [ 429, 'text/html', 'slow down' ],
 };
 
 createServer( ( request, response ) => {
 	const [ status, type, body ] = pages[ request.url.split( '?' )[ 0 ] ] ?? [ 404, 'text/html', 'no' ];
-	response.writeHead( status, { 'Content-Type': `${ type }; charset=utf-8`, ...( status === 429 && { 'Retry-After': '7200' } ) } );
+	response.writeHead( status, { 'Content-Type': `${ type }; charset=utf-8`, ...( status === 429 && { 'Retry-After': '7200' } ), ...( status === 301 && { Location: '/' } ) } );
 	response.end( body );
 } ).listen( 80 );

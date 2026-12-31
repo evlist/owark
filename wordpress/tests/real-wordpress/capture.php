@@ -245,11 +245,32 @@ $check( 'as it was received', '%PDF-1.4', substr( (string) Owark_Storage::docume
 $check( 'and is not read as a page', null, Owark_Storage::read( $document->file ) );
 wp_delete_post( $paper, true );
 
+// Gone: tried days apart, then broken. A page sent home is suspect.
+$dead  = 'http://web/nowhere';
+$name  = 'http://no-such-site.invalid/page';
+$home  = 'http://web/moved-home';
+$lost  = wp_insert_post( array( 'post_title' => 'lost', 'post_status' => 'publish', 'post_content' => "<a href=\"$dead\">d</a><a href=\"$name\">n</a><a href=\"$home\">h</a>" ) );
+$days  = fn( $url ) => (int) round( ( strtotime( $target( $url, $lost )->next_try . ' UTC' ) - time() ) / DAY_IN_SECONDS );
+$waits = array();
+for ( $i = 0; $i < 3; $i++ ) {
+	Owark_Runner::run( 5 );
+	$waits[] = $days( $dead );
+	$wpdb->query( "UPDATE {$wpdb->prefix}owark_targets SET next_try = NULL WHERE post_id = $lost AND state = 'pending'" );
+}
+$check( 'a gone page is tried days apart', array( 1, 2, 4 ), $waits );
+Owark_Runner::run( 5 );
+$check( 'then is broken', array( 'broken', '4', null ), array( $target( $dead, $lost )->state, $target( $dead, $lost )->attempts, $target( $dead, $lost )->next_try ) );
+$check( 'as a site which does not exist', array( 'broken', 1 ), array( $target( $name, $lost )->state, preg_match( '/ENOTFOUND|ERR_NAME_NOT_RESOLVED/', $last( $name )->error ) ) );
+$check( 'the table counts them', 2, Owark_Listing::states( array() )['broken'] ?? 0 );
+$check( 'a page sent to a home page is listed', array( $home ), $urls( array( 'check' => 'home' ) ) );
+$check( 'by its addresses alone', array( true, false, false ), array( Owark_Links::sent_home( 'http://a.org/x', 'https://b.org/' ), Owark_Links::sent_home( 'http://a.org', 'https://www.a.org/' ), Owark_Links::sent_home( 'http://a.org/x', 'http://a.org/y' ) ) );
+wp_delete_post( $lost, true );
+
 // Deleted articles: what was copied stays.
 foreach ( array( $post, $other, $old[0], $old[1] ) as $id ) {
 	wp_delete_post( $id, true );
 }
-$check( 'what was copied stays, the rest is forgotten', array( 'http://web/document.pdf', 'http://web/page', 'http://web/page?old' ), $wpdb->get_col( "SELECT url FROM {$wpdb->prefix}owark_links WHERE url LIKE 'http://web/%' ORDER BY url" ) );
+$check( 'what was copied stays, the rest is forgotten', array( 'http://web/document.pdf', 'http://web/moved-home', 'http://web/page', 'http://web/page?old' ), $wpdb->get_col( "SELECT url FROM {$wpdb->prefix}owark_links WHERE url LIKE 'http://web/%' ORDER BY url" ) );
 $check( 'with the articles it was made for', 4, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}owark_targets WHERE state = 'archived' AND post_id IN ($post,$other,{$old[0]},{$old[1]})" ) - 2 );
 // The queue: its order, and the two actions on a line.
 $first  = wp_insert_post( array( 'post_title' => 'q', 'post_status' => 'publish', 'post_content' => '<a href="http://web/page?q1">1</a><a href="http://web/page?q2">2</a>' ) );

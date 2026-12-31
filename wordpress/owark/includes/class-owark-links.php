@@ -107,4 +107,21 @@ class Owark_Links {
 		};
 		return $plain( $first ) === $plain( $second );
 	}
+
+	/**
+	 * The address of the home page of a site, for PHP and for the database.
+	 */
+	const HOME = '^https?://[^/?#]+/?$';
+
+	/**
+	 * Whether one asked for a page and arrived at the home page of a site.
+	 *
+	 * @param string $asked   Address asked.
+	 * @param string $arrived Address the page has in the end.
+	 * @return bool
+	 */
+	public static function sent_home( $asked, $arrived ) {
+		$home = '#' . str_replace( '#', '\\#', self::HOME ) . '#i';
+		return ! self::same_page( $asked, $arrived ) && preg_match( $home, (string) $arrived ) && ! preg_match( $home, (string) $asked );
+	}
 }

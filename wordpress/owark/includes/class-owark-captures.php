@@ -21,6 +21,11 @@ class Owark_Captures {
 	const MAX_ATTEMPTS = 5;
 
 	/**
+	 * Failures in a row, days apart, after which a page which is gone is broken.
+	 */
+	const GONE_ATTEMPTS = 4;
+
+	/**
 	 * Name of the table.
 	 *
 	 * @return string
@@ -80,6 +85,13 @@ class Owark_Captures {
 			if ( Owark_Queue::STATE_PENDING === $state ) {
 				$next = $retry ? $retry : gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS );
 			}
+		} elseif ( self::is_gone( (int) ( $meta['status'] ?? 0 ), $error ) ) {
+			// Counted from the history: earlier failures of another kind do not weigh.
+			$attempts = self::gone_in_a_row( $target->link_id );
+			$state    = $attempts < self::GONE_ATTEMPTS ? Owark_Queue::STATE_PENDING : 'broken';
+			if ( Owark_Queue::STATE_PENDING === $state ) {
+				$next = gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS * 2 ** ( $attempts - 1 ) );
+			}
 		} else {
 			$state = $attempts < self::MAX_ATTEMPTS ? Owark_Queue::STATE_PENDING : 'failed';
 			if ( Owark_Queue::STATE_PENDING === $state ) {
@@ -124,6 +136,37 @@ class Owark_Captures {
 			'redirected' => (int) ( '' !== (string) $arrived && ! Owark_Links::same_page( $url, $arrived ) ),
 			'banner'     => $banner,
 		);
+	}
+
+	/**
+	 * Whether a failure says that the page is gone, not that it cannot be had now.
+	 *
+	 * @param int    $status HTTP status, 0 without answer.
+	 * @param string $error  What the service told.
+	 * @return bool
+	 */
+	public static function is_gone( $status, $error ) {
+		// A name which does not exist; EAI_AGAIN, a resolver in trouble, is not that.
+		return '' !== $error && ( 404 === $status || 410 === $status || preg_match( '/ERR_NAME_NOT_RESOLVED|ENOTFOUND/', $error ) );
+	}
+
+	/**
+	 * How many of the last captures of a link found it gone.
+	 *
+	 * @param int $link_id Link.
+	 * @return int
+	 */
+	private static function gone_in_a_row( $link_id ) {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT http_status, error FROM %i WHERE link_id = %d ORDER BY id DESC LIMIT %d', self::table(), $link_id, self::GONE_ATTEMPTS ) );
+		$gone = 0;
+		foreach ( $rows as $row ) {
+			if ( ! self::is_gone( (int) $row->http_status, (string) $row->error ) ) {
+				break;
+			}
+			++$gone;
+		}
+		return $gone;
 	}
 
 	/**

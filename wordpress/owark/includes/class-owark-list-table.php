@@ -55,6 +55,7 @@ class Owark_List_Table extends WP_List_Table {
 			'pending'  => __( 'Waiting', 'owark' ),
 			'archived' => __( 'Copied', 'owark' ),
 			'refused'  => __( 'Refused', 'owark' ),
+			'broken'   => __( 'Broken', 'owark' ),
 			'failed'   => __( 'Failed', 'owark' ),
 			'removed'  => __( 'Removed', 'owark' ),
 		);
@@ -157,6 +158,7 @@ class Owark_List_Table extends WP_List_Table {
 		}
 		$checks = array(
 			'redirected' => __( 'Redirected', 'owark' ),
+			'home'       => __( 'Sent to a home page', 'owark' ),
 			'banner'     => __( 'Cookie banner left', 'owark' ),
 		);
 		foreach ( Owark_Listing::codes() as $code ) {
@@ -294,6 +296,9 @@ class Owark_List_Table extends WP_List_Table {
 				. esc_html( wp_json_encode( $refusal, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) . '</pre></details>';
 		} elseif ( '' !== (string) $item->error ) {
 			echo '<br>' . esc_html( $item->error );
+		}
+		if ( $item->redirected && Owark_Links::sent_home( $item->url, $item->final_url ) ) {
+			echo '<br><em>' . esc_html__( 'Sent to a home page', 'owark' ) . '</em>';
 		}
 		if ( 2 === (int) $item->banner ) {
 			echo '<br><em>' . esc_html__( 'Cookie banner left', 'owark' ) . '</em>';
