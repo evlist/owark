@@ -19,7 +19,7 @@ A slice is documented here before it is coded.
 | [008](008-wordpress-links.md) | The WordPress plugin collects the links; settings | 003 | coded, tried on a throwaway WordPress |
 | [009](009-wordpress-copies.md) | Captures, storage and display of the copies | 008, 004 | coded, tried on a throwaway WordPress |
 | [010](010-wordpress-administration.md) | One copy for each article; a page to follow the collection | 009 | coded, tried on a throwaway WordPress |
-| [011](011-display.md) | How the readers see the copies | 010 | to be written |
+| [011](011-display.md) | How the readers see the links and their copies | 010, 022, 024 | written, not coded |
 | [012](012-broken-links.md) | Broken links found while copying | 009, 014 | coded, tests pass and tried on a server |
 | [013](013-cookie-banners-and-purge.md) | Cookie banners refused; captures erased | 003, 010 | coded, tried on a throwaway WordPress |
 | [014](014-checking-the-archives.md) | Checking the archives: a sortable table, filters, grouped capture | 010, 013 | coded, tried on a throwaway WordPress |
@@ -34,6 +34,7 @@ A slice is documented here before it is coded.
 | [023](023-links-leading-elsewhere.md) | Links which now lead elsewhere | 022 | proposed |
 | [024](024-mending-broken-links.md) | Mending the broken links | 022 (our copy: 011) | coded, tried on a server |
 | [025](025-one-menu.md) | One menu for all the pages | 010, 016 | coded, tried on a server |
+| [026](026-reports.md) | The reports of the readers | 011 | written, not coded |
 
 **Decided** (2026-12-28): the conversion comes after the isolated deployment, so that it runs in a secured environment. It does not complicate the container: it is an external script that uses the same mechanisms as the WordPress plugin will.
 
