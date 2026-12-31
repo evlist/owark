@@ -39,6 +39,9 @@ time to time, to know which ones answer.
 | permanent redirection | answers, the new address is shown |
 | anything else | fails for now |
 
+A site which cannot be reached, or whose `robots.txt` answers 5xx, fails: the page
+is not asked, and after 4 times the link is broken.
+
 ## When
 
 - **Decided:** after a failure the checks go on, at a long interval.

@@ -253,13 +253,14 @@ class Owark_Checker {
 			if ( is_wp_error( $response ) ) {
 				return array(
 					'kind'  => self::FAILS,
-					'error' => 'robots.txt cannot be read: ' . $response->get_error_message(),
+					'error' => 'the site cannot be reached: ' . $response->get_error_message(),
 				);
 			}
 			$status = (int) wp_remote_retrieve_response_code( $response );
+			// The page is not asked then; a server in error is a failure all the same.
 			if ( 429 === $status || $status >= 500 ) {
 				return array(
-					'kind'  => self::UNKNOWN,
+					'kind'  => 429 === $status || wp_remote_retrieve_header( $response, 'cf-mitigated' ) ? self::UNKNOWN : self::FAILS,
 					'error' => 'robots.txt answers HTTP ' . $status,
 				);
 			}

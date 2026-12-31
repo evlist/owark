@@ -47,6 +47,24 @@ $check( 'moved for good', array( 'answers', 200, '', 'http://web/page' ), $resul
 $check( 'moved for now', array( 'answers', 200, '', '' ), $result( '/elsewhere' ) );
 $check( 'forbidden by robots.txt', array( 'uncheckable', 0, 'forbidden by robots.txt', '' ), $result( '/private' ) );
 
+// A site in trouble is a failure, not something which cannot be checked.
+$broken_https = Owark_Checker::check( 'https://web/page' );
+$check( 'an HTTPS which fails', array( 'fails', 1 ), array( $broken_https['kind'], preg_match( '/^the site cannot be reached: /', $broken_https['error'] ) ) );
+$status = 500;
+$robots = function ( $pre, $args, $url ) use ( &$status ) {
+	return str_ends_with( $url, '/robots.txt' ) ? array(
+		'response' => array( 'code' => $status ),
+		'headers'  => array(),
+		'body'     => '',
+	) : $pre;
+};
+add_filter( 'pre_http_request', $robots, 10, 3 );
+// Ports of their own: nothing kept of the rules of the site.
+$check( 'a server in error fails', 'fails', Owark_Checker::check( 'http://web:8080/page' )['kind'] );
+$status = 429;
+$check( 'one too busy says nothing', 'unknown', Owark_Checker::check( 'http://web:443/page' )['kind'] );
+remove_filter( 'pre_http_request', $robots, 10 );
+
 // States and dates.
 $wpdb->query( "DELETE FROM {$wpdb->prefix}owark_citations" );
 $wpdb->query( "DELETE FROM {$wpdb->prefix}owark_links" );
