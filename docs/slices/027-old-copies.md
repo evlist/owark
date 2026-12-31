@@ -37,12 +37,11 @@ failed, without a link any more.
 - A copy whose address no article cites is stored, and seen by administrators
   only.
 
-## Which copy is shown (*open*)
+## Which copy is shown
 
-A link may then have an old copy and a recent one, and a recent one may show a
-domain sold since. *Proposed:* the copy made closest to the date of the article.
-Today it is that of the article, else the last one stored, which an import would
-make wrong.
+**Decided:** capturing stays off on that site, so there is nothing newer than the
+old copies, and the rule of display does not change. *Proposed:* several old
+copies of a link are stored from the oldest to the latest, which is then shown.
 
 ## Checks
 
