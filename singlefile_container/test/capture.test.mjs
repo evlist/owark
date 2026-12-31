@@ -391,8 +391,10 @@ test( 'a copy that is too large is not returned', async () => {
 } );
 
 test( 'a capture that lasts too long is stopped', async () => {
-	const { meta } = await capture( `${ base }/`, { timeout: 500 } );
+	// However fast the machine, this one never ends by itself.
+	const { meta, files } = await capture( `${ base }/`, { timeout: 500 }, () => new Promise( () => {} ) );
 	assert.notEqual( meta.error, null );
+	assert.deepEqual( files, {} );
 } );
 
 describe( 'a local file', () => {
