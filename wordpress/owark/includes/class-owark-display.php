@@ -176,10 +176,12 @@ class Owark_Display {
 		$button = '';
 		if ( $entries ) {
 			$label = $broken ? __( 'This link is broken: options', 'owark' ) : __( 'Options of this link', 'owark' );
-			// Hidden until the script which opens it is there.
-			$button = '<button type="button" hidden class="owark-menu' . ( $broken ? ' owark-menu-broken' : '' ) . '" aria-haspopup="menu" aria-expanded="false"'
+			// Hidden until the script which opens it is there. An inline element with a
+			// word joiner, which a button cannot be: no line ends between it and its link.
+			$button = '<span role="button" tabindex="0" hidden class="owark-menu' . ( $broken ? ' owark-menu-broken' : '' ) . '" aria-haspopup="menu" aria-expanded="false"'
 				. ' aria-label="' . esc_attr( $label ) . '" title="' . esc_attr( $label ) . '"'
-				. ' data-owark-menu="' . esc_attr( wp_json_encode( $entries ) ) . '"></button>';
+				. ' data-owark-post="' . (int) $post_id . '"'
+				. ' data-owark-menu="' . esc_attr( wp_json_encode( $entries ) ) . '">&#8288;</span>';
 		}
 		return array(
 			'broken' => $broken,

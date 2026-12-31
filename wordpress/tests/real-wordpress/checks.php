@@ -169,7 +169,7 @@ $html = $view();
 $check( 'a broken link leads to its copy', 1, substr_count( $html, 'href="' . esc_url( Owark_Viewer::address( $dead_copy ) ) . '"' ) );
 $check( 'the classes of the cases', array( 1, 1, 1 ), array( substr_count( $html, 'class="owark-link owark-broken owark-has-copy"' ), substr_count( $html, 'class="x owark-link owark-ok owark-has-copy"' ), substr_count( $html, 'class="owark-link owark-ok owark-no-copy"' ) ) );
 $check( 'the menus of a visitor, none when there is nothing to offer', array( array( 'Try the original address' ), array( 'See the archived copy' ) ), $entries( $html ) );
-$check( 'the menu comes before its link, the rest is kept', array( 1, 1, false ), array( preg_match( '#</button><a class="x owark-link owark-ok owark-has-copy" title="a b" href="' . $fine . '">fine</a>#', $html ), substr_count( $html, '<a href="/local">local</a>' ), str_contains( $html, 'data-owark-n' ) ) );
+$check( 'the menu comes before its link, the rest is kept', array( 1, 1, false ), array( preg_match( '#&\#8288;</span><a class="x owark-link owark-ok owark-has-copy" title="a b" href="' . $fine . '">fine</a>#', $html ), substr_count( $html, '<a href="/local">local</a>' ), str_contains( $html, 'data-owark-n' ) ) );
 $check( 'the copies are public', array( true, true ), array( (bool) Owark_Viewer::visible( $dead_copy ), (bool) Owark_Viewer::visible( $fine_copy ) ) );
 $check( 'the article is not written', $text, get_post( $shown )->post_content );
 add_filter( 'modes_active_mode', fn() => 'print' );

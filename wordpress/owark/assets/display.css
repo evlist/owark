@@ -5,15 +5,10 @@
 
 /* :where() keeps these weak: a theme styles them as it likes. */
 :where(.owark-menu) {
-	display: inline-block;
-	margin: 0 0.15em 0 0;
-	padding: 0 0.15em;
-	border: 0;
-	background: none;
-	color: inherit;
-	font: inherit;
-	font-size: 0.8em;
-	line-height: 1;
+	display: inline;
+	position: relative;
+	margin-right: 0.2em;
+	padding-left: 1.05em;
 	cursor: pointer;
 	opacity: 0.4;
 }
@@ -22,8 +17,21 @@
 	display: none;
 }
 
+/* Drawn as a mask: the icon takes the colour of the text. */
 :where(.owark-menu)::before {
-	content: "\25BE";
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 0.1em;
+	width: 0.95em;
+	height: 0.95em;
+	background: currentcolor;
+	-webkit-mask: var(--owark-icon) center / contain no-repeat;
+	mask: var(--owark-icon) center / contain no-repeat;
+}
+
+:where(.owark-menu) {
+	--owark-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cg transform='rotate(-45 12 12)'%3E%3Crect x='1' y='8.5' width='13' height='7' rx='3.5'/%3E%3Crect x='10' y='8.5' width='13' height='7' rx='3.5'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 :where(.owark-menu:hover, .owark-menu:focus-visible, .owark-menu[aria-expanded="true"]) {
@@ -35,8 +43,8 @@
 	opacity: 1;
 }
 
-:where(.owark-menu-broken)::before {
-	content: "\26A0";
+:where(.owark-menu-broken) {
+	--owark-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cg transform='rotate(-45 12 12)'%3E%3Cpath d='M7 8.5H4.5a3.5 3.5 0 0 0 0 7H7M17 8.5h2.5a3.5 3.5 0 0 1 0 7H17M10.5 7L9 3.5M13.5 17l1.5 3.5M13.5 7L15 3.5M10.5 17L9 20.5'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 :where(a.owark-broken.owark-no-copy) {

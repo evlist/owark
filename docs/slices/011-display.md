@@ -80,6 +80,9 @@ for it to be withdrawn.
 - The filter `owark_display_links` turns the display off for a page. Another
   mode than `web` of Otherguise does (books, print).
 - Printing from the browser puts the addresses of the article back.
+- The icons are a link and a broken link, drawn as masks: a theme can give its
+  own with `--owark-icon`. The icon stays on the line of its link.
+- After a change made from the menu, the page comes back to the same link.
 
 ## Checks
 

@@ -13,6 +13,41 @@
 	let list   = null;
 	let opener = null;
 
+	const PLACE = 'owarkPlace';
+
+	// The menus of one article: an index among them survives a reload.
+	function menus( post ) {
+		return Array.from( document.querySelectorAll( '.owark-menu[data-owark-post="' + post + '"]' ) );
+	}
+
+	function remember( button ) {
+		const post = Number( button.dataset.owarkPost );
+		try {
+			window.sessionStorage.setItem( PLACE, JSON.stringify( { post: post, index: menus( post ).indexOf( button ), top: button.getBoundingClientRect().top, time: Date.now() } ) );
+		} catch ( error ) {
+			// Without storage, the top of the page.
+		}
+	}
+
+	function comeBack() {
+		let place = null;
+		try {
+			place = JSON.parse( window.sessionStorage.getItem( PLACE ) );
+		} catch ( error ) {
+			return;
+		}
+		if ( ! place || Date.now() - place.time > 10 * 60 * 1000 ) {
+			return;
+		}
+		const found  = menus( Number( place.post ) );
+		const button = found[ Math.min( place.index, found.length - 1 ) ];
+		if ( button ) {
+			window.sessionStorage.removeItem( PLACE );
+			window.scrollBy( { top: button.getBoundingClientRect().top - place.top, behavior: 'instant' } );
+			button.focus( { preventScroll: true } );
+		}
+	}
+
 	function close( focus ) {
 		if ( ! list ) {
 			return;
@@ -37,6 +72,15 @@
 				link.setAttribute( 'role', 'menuitem' );
 				link.textContent = entry[ 0 ];
 				link.href        = entry[ 1 ];
+				// What leads to the administration comes back here: keep the place.
+				if ( entry[ 1 ].includes( '/wp-admin/' ) ) {
+					link.addEventListener(
+						'click',
+						function () {
+							remember( button );
+						}
+					);
+				}
 				item.appendChild( link );
 				list.appendChild( item );
 			}
@@ -56,6 +100,12 @@
 			button.hidden = false;
 		}
 	);
+	// Once the images are there, else the place moves.
+	if ( 'complete' === document.readyState ) {
+		comeBack();
+	} else {
+		window.addEventListener( 'load', comeBack );
+	}
 
 	document.addEventListener(
 		'click',
@@ -77,6 +127,12 @@
 	document.addEventListener(
 		'keydown',
 		function ( event ) {
+			// Not a button element: the keys of one are given to it.
+			if ( ( 'Enter' === event.key || ' ' === event.key ) && event.target.classList.contains( 'owark-menu' ) ) {
+				event.preventDefault();
+				event.target.click();
+				return;
+			}
 			if ( ! list ) {
 				return;
 			}
