@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 022: checking the links
 
-State: coded on 2026-12-31, tests pass; not tried on a server.
+State: coded on 2026-12-31, tests pass; tried on a server.
 
 Depends on: 008, 012, 016.
 

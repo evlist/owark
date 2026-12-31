@@ -5,7 +5,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 024: mending the broken links
 
-State: coded on 2026-12-31, tests pass; not tried on a server.
+State: coded on 2026-12-31, tests pass; tried on a server (replacing, removing,
+the new address captured).
 
 Depends on: 022, 023. The replacement by our copy depends on 011.
 

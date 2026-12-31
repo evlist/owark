@@ -30,10 +30,10 @@ A slice is documented here before it is coded.
 | [019](019-pdf-documents.md) | PDF documents kept as they are | 002, 003, 009 | coded, tests pass and tried on a server |
 | [020](020-consent-screens-and-endless-pages.md) | Consent screens of Google and YouTube, pages which never finish | 013, 018 | coded, tests pass and tried on a server |
 | [021](021-waiting-with-a-ticket.md) | Several sites on one service: waiting with a ticket | 003, 009 | coded, tests pass and tried on a server |
-| [022](022-checking-the-links.md) | Checking the links, in PHP; the two robots | 008, 012, 016 | coded, tests pass; not tried on a server |
+| [022](022-checking-the-links.md) | Checking the links, in PHP; the two robots | 008, 012, 016 | coded, tried on a server |
 | [023](023-links-leading-elsewhere.md) | Links which now lead elsewhere | 022 | proposed |
-| [024](024-mending-broken-links.md) | Mending the broken links | 022 (our copy: 011) | coded, tests pass; not tried on a server |
-| [025](025-one-menu.md) | One menu for all the pages | 010, 016 | coded, tried on a throwaway WordPress |
+| [024](024-mending-broken-links.md) | Mending the broken links | 022 (our copy: 011) | coded, tried on a server |
+| [025](025-one-menu.md) | One menu for all the pages | 010, 016 | coded, tried on a server |
 
 **Decided** (2026-12-28): the conversion comes after the isolated deployment, so that it runs in a secured environment. It does not complicate the container: it is an external script that uses the same mechanisms as the WordPress plugin will.
 

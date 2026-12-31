@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 025: one menu
 
-State: coded on 2026-12-31, tried on a throwaway WordPress.
+State: coded on 2026-12-31, tried on a server.
 
 Depends on: 010, 016.
 
