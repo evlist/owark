@@ -12,21 +12,44 @@ known of the old copies: [`old-archives.md`](../design/old-archives.md).
 have the original addresses. The capture service makes the copy and its
 thumbnail from the old files, and the copy is attached to the link.
 
-## Three steps (*proposed*)
+## An external tool
 
-The new plugin is first installed there, and the links collected.
+**Decided:** the migration serves once, for one site: it is a tool in
+`tools/import-2011/`, not part of the plugin. The new plugin is first installed
+there, and the links collected. Its commands are loaded for the time of the
+migration (`wp --require=tools/import-2011/command.php owark-import …`).
 
-1. **`wp owark import list`** writes, from the old table, what is to be converted:
-   address, date, encoding, directory. The table is only read.
+1. **`list`** writes, from the old table, what is to be converted. The table is
+   only read.
 2. **A script, on the host**, converts each one with the `capture` command of the
    image (`--gzip --thumbnail`), in a container **without network** which sees
    the old files read-only and may read nothing else. It writes one archive per
    copy.
-3. **`wp owark import run`** stores them as the other copies, with their date and
-   address of then, and attaches them to their links.
+3. **`run`** stores them with the storage of the plugin and attaches them to
+   their links.
 
 Each step can be run twice, has `--dry-run` and ends with a report: converted,
 failed, without a link any more.
+
+The only change in the plugin: a copy is stored at the date its metadata give,
+not at the time it is written.
+
+## Metadata
+
+**Decided:** those of the capture of then, never those of the conversion.
+
+| What | From |
+|---|---|
+| address, instead of `file:…` | the old table |
+| date of the capture | the old table |
+| encoding | the old table, else the page |
+| title | the page |
+| program which saved it | wget, with the name the 2011 plugin gave |
+| last change of the page, when the server told it | the date of the saved file (wget sets it), if the copies of the directory kept it |
+
+No `file:` address stays, neither in the metadata nor in the comment SingleFile
+writes at the head of the copy. The conversion is noted apart, with its date and
+versions. The headers of the answer were not saved.
 
 ## Rules (*proposed*)
 
@@ -47,4 +70,4 @@ copies of a link are stored from the oldest to the latest, which is then shown.
 
 A converted copy shows accents and styles; one of each odd shape (no
 `index.html`, `?` in a name, no declared encoding); running twice adds nothing;
-the old directory is as before.
+the old directory is as before; no `file:` in a copy or its metadata.
