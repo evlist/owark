@@ -26,6 +26,7 @@ class Owark_Checks {
 	const BROKEN      = 'broken';
 	const UNKNOWN     = 'unknown';
 	const UNCHECKABLE = 'uncheckable';
+	const ASIDE       = 'aside';
 
 	/**
 	 * Hooks.
@@ -67,10 +68,11 @@ class Owark_Checks {
 		global $wpdb;
 		return $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT l.* FROM %i l WHERE (l.check_next IS NULL OR l.check_next <= %s)
+				'SELECT l.* FROM %i l WHERE l.check_state <> %s AND (l.check_next IS NULL OR l.check_next <= %s)
 					AND EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id)
 					ORDER BY COALESCE(l.check_next = %s, 0) DESC, l.check_next IS NOT NULL, l.check_next, l.id LIMIT %d',
 				Owark_Queue::links_table(),
+				self::ASIDE,
 				current_time( 'mysql', true ),
 				Owark_Queue::citations_table(),
 				Owark_Queue::ASKED,
@@ -183,13 +185,60 @@ class Owark_Checks {
 	}
 
 	/**
+	 * A link.
+	 *
+	 * @param int $link_id Link.
+	 * @return object|null
+	 */
+	public static function get( $link_id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', Owark_Queue::links_table(), $link_id ) );
+	}
+
+	/**
+	 * The link of an address.
+	 *
+	 * @param string $url Address as kept.
+	 * @return object|null
+	 */
+	public static function find( $url ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE url_hash = %s', Owark_Queue::links_table(), hash( 'sha256', $url ) ) );
+	}
+
+	/**
+	 * Leaves a link as it is: it is not checked any more.
+	 *
+	 * @param int $link_id Link.
+	 */
+	public static function set_aside( $link_id ) {
+		self::update(
+			$link_id,
+			array(
+				'check_state' => self::ASIDE,
+				'check_since' => current_time( 'mysql', true ),
+				'check_next'  => null,
+			)
+		);
+	}
+
+	/**
 	 * Asks for a check at the next run.
 	 *
 	 * @param int $link_id Link.
 	 * @return bool False if there is no such link.
 	 */
 	public static function ask( $link_id ) {
-		return (bool) self::update( $link_id, array( 'check_next' => Owark_Queue::ASKED ) );
+		$link   = self::get( $link_id );
+		$values = array( 'check_next' => Owark_Queue::ASKED );
+		// What was set aside comes back, as new.
+		if ( $link && self::ASIDE === $link->check_state ) {
+			$values += array(
+				'check_state' => '',
+				'check_fails' => 0,
+			);
+		}
+		return $link && false !== self::update( $link_id, $values );
 	}
 
 	/**

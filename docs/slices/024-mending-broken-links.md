@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 024: mending the broken links
 
-State: proposed (2026-12-31).
+State: coded on 2026-12-31, tests pass; not tried on a server.
 
 Depends on: 022, 023. The replacement by our copy depends on 011.
 
@@ -17,7 +17,7 @@ Depends on: 022, 023. The replacement by our copy depends on 011.
   offered).
 - Remove the link, keeping its text.
 - Set aside: the link is fine, or is to stay as it is.
-- Replace by our copy, once readers can see copies (slice 011). Showing them the
+- *Not coded:* replace by our copy, once readers can see copies (slice 011). Showing them the
   page of others is publishing it again: a question of rights to settle there.
 
 ## Writing in the articles
@@ -30,7 +30,8 @@ Depends on: 022, 023. The replacement by our copy depends on 011.
 - The same as a WP-CLI command, with `--dry-run`, which can be run twice.
 
 - **Decided:** the date of modification of an article does not change.
-
-## Open
-
-- Whether the new address is captured at once (*proposed:* yes).
+- **Decided:** the new address is captured before the rest, one copy for the
+  articles mended.
+- A place in the page (`#…`) follows the new address; a button whose link is
+  removed keeps its element.
+- `wp owark mend replace <url> <new-url>` and `wp owark mend remove <url>`.

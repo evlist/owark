@@ -39,6 +39,7 @@ class Owark_Checks_Page {
 			Owark_Checks::UNKNOWN     => __( 'Unknown', 'owark' ),
 			Owark_Checks::UNCHECKABLE => __( 'Not checkable', 'owark' ),
 			Owark_Checks::ANSWERS     => __( 'Answers', 'owark' ),
+			Owark_Checks::ASIDE       => __( 'Set aside', 'owark' ),
 			''                        => __( 'Not checked', 'owark' ),
 		);
 	}
@@ -87,6 +88,11 @@ class Owark_Checks_Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
+		$mend = (int) filter_input( INPUT_GET, 'mend', FILTER_VALIDATE_INT );
+		if ( $mend ) {
+			Owark_Mend_Page::render( $mend );
+			return;
+		}
 		require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 		require_once __DIR__ . '/class-owark-checks-table.php';
 		$table = new Owark_Checks_Table();
@@ -100,6 +106,14 @@ class Owark_Checks_Page {
 					<?php
 					/* translators: %d: links asked. */
 					echo esc_html( sprintf( _n( '%d link will be checked at the next run.', '%d links will be checked, at the next runs.', $asked, 'owark' ), $asked ) );
+					?>
+				</p></div>
+			<?php endif; ?>
+			<?php if ( null !== filter_input( INPUT_GET, 'mended' ) ) : ?>
+				<div class="notice notice-success inline"><p>
+					<?php
+					/* translators: 1: articles changed, 2: articles left. */
+					echo esc_html( sprintf( __( 'Articles changed: %1$d. Left as they were: %2$d.', 'owark' ), (int) filter_input( INPUT_GET, 'mended' ), (int) filter_input( INPUT_GET, 'unmended' ) ) );
 					?>
 				</p></div>
 			<?php endif; ?>

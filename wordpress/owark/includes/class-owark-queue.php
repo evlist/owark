@@ -435,6 +435,32 @@ class Owark_Queue {
 	}
 
 	/**
+	 * The new address of a mended link: captured before the rest, one copy for
+	 * the articles which were mended.
+	 *
+	 * @param string $url     Address as kept.
+	 * @param int    $post_id Article.
+	 */
+	public static function capture_first( $url, $post_id ) {
+		global $wpdb;
+		$link_id = self::id_of( $url );
+		if ( $link_id ) {
+			$wpdb->update(
+				self::targets_table(),
+				array(
+					'origin'   => self::ORIGIN_BACKFILL,
+					'next_try' => self::ASKED,
+				),
+				array(
+					'link_id' => $link_id,
+					'post_id' => $post_id,
+					'state'   => self::STATE_PENDING,
+				)
+			);
+		}
+	}
+
+	/**
 	 * One copy wanted.
 	 *
 	 * @param int $link_id Link.

@@ -97,6 +97,51 @@ $check( 'the intervals are settings', 3, $days( 'http://web/page' ) );
 $check( 'and the number of failures', 'broken', Owark_Checks::record( $link( 'http://web/page' ), array( 'kind' => 'fails' ) + $answering ) );
 delete_option( 'owark_settings' );
 
+// Mending.
+$old    = 'http://web/nowhere';
+$new    = 'http://web/page?moved';
+$body   = '<!-- wp:paragraph --><p>See <a title="a > b" href="http://web/nowhere#part">the <em>old</em> page</a>, <a href="http://web/nowhere-else">another</a>.</p><!-- /wp:paragraph -->'
+	. '<!-- wp:html --><iframe src="http://web/x"></iframe><!-- /wp:html -->';
+wp_set_current_user( 1 );
+kses_remove_filters();
+$one = wp_insert_post( wp_slash( array( 'post_title' => 'one', 'post_status' => 'publish', 'post_content' => $body, 'post_date' => '2020-01-01 10:00:00' ) ) );
+$two = wp_insert_post( wp_slash( array( 'post_title' => 'two', 'post_status' => 'publish', 'post_content' => $body, 'post_date' => '2020-01-02 10:00:00' ) ) );
+$wpdb->query( "UPDATE $wpdb->posts SET post_modified = '2020-02-02 02:02:02', post_modified_gmt = '2020-02-02 02:02:02' WHERE ID IN ($one, $two)" );
+clean_post_cache( $one );
+clean_post_cache( $two );
+// As for someone whose writing is filtered.
+kses_init_filters();
+$check( 'finds the links with their text', array( array( 'href' => 'http://web/nowhere#part', 'text' => 'the old page' ) ), Owark_Mender::occurrences( $body, $old ) );
+$check( 'a dry run changes nothing', array( array( $one => 1 ), $body ), array( Owark_Mender::apply( $old, $new, array( $one ), true ), get_post( $one )->post_content ) );
+$check( 'replaces the address', array( $one => 1 ), Owark_Mender::apply( $old, $new, array( $one ) ) );
+clean_post_cache( $one );
+$written = get_post( $one )->post_content;
+$check( 'and nothing else', str_replace( 'http://web/nowhere#part', 'http://web/page?moved#part', $body ), $written );
+$check( 'the date of modification stays', '2020-02-02 02:02:02', get_post( $one )->post_modified );
+$check( 'the former content is in the revisions', true, in_array( $body, wp_list_pluck( wp_get_post_revisions( $one ), 'post_content' ), true ) );
+$check( 'twice changes nothing', array( $one => 0 ), Owark_Mender::apply( $old, $new, array( $one ) ) );
+$queued = $wpdb->get_row( "SELECT t.* FROM {$wpdb->prefix}owark_targets t JOIN {$wpdb->prefix}owark_links l ON l.id = t.link_id WHERE l.url = '$new' AND t.post_id = $one" );
+$check( 'the new address is captured first, the article has it', array( 'pending', Owark_Queue::ASKED, 'backfill', array( $one ) ), array( $queued->state, $queued->next_try, $queued->origin, Owark_Mender::holders( $link( $new )->id )['posts'] ) );
+$check( 'removes the link, keeps its text', array( $two => 1 ), Owark_Mender::apply( $old, null, array( $two ) ) );
+clean_post_cache( $two );
+$check( 'and only that one', str_replace( array( '<a title="a > b" href="http://web/nowhere#part">', '<em>old</em> page</a>' ), array( '', '<em>old</em> page' ), $body ), get_post( $two )->post_content );
+kses_remove_filters();
+$check( 'a button keeps its element', array( '<a class="wp-block-button__link" >Go</a>', 1 ), Owark_Mender::rewrite( '<a class="wp-block-button__link" href="http://web/nowhere">Go</a>', $old, null ) );
+$check( 'no address but of the web', array( null, null, 'https://a.org/x' ), array( Owark_Mender::address( 'javascript:alert(1)' ), Owark_Mender::address( '/local' ), Owark_Mender::address( ' https://a.org/x ' ) ) );
+$kept = $link( 'http://web/page' );
+Owark_Checks::set_aside( $kept->id );
+$check( 'what is set aside is not checked', array( 'aside', false ), array( Owark_Checks::get( $kept->id )->check_state, in_array( $kept->url, array_column( Owark_Checks::due( 100 ), 'url' ), true ) ) );
+Owark_Checks::ask( $kept->id );
+$check( 'until asked again', array( '', true ), array( Owark_Checks::get( $kept->id )->check_state, in_array( $kept->url, array_column( Owark_Checks::due( 100 ), 'url' ), true ) ) );
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+set_current_screen( 'owark_page_owark-checks' );
+ob_start();
+Owark_Mend_Page::render( $link( $new )->id );
+$html = ob_get_clean();
+$check( 'the page of a link shows its articles before anything', array( true, true ), array( str_contains( $html, 'name="post[]"' ), str_contains( $html, 'the old page' ) ) );
+wp_delete_post( $one, true );
+wp_delete_post( $two, true );
+
 // The page.
 wp_set_current_user( 1 );
 require_once ABSPATH . 'wp-admin/includes/admin.php';

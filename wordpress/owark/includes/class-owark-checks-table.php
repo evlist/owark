@@ -136,7 +136,7 @@ class Owark_Checks_Table extends WP_List_Table {
 		if ( $item->check_url ) {
 			echo '<br>' . esc_html__( 'Moved to:', 'owark' ) . ' <a href="' . esc_url( $item->check_url ) . '" target="_blank" rel="noopener noreferrer" style="word-break:break-all">' . esc_html( $item->check_url ) . '</a>';
 		}
-		$check = wp_nonce_url(
+		$check   = wp_nonce_url(
 			add_query_arg(
 				array(
 					'action'  => Owark_Checks_Page::CHECK,
@@ -146,7 +146,24 @@ class Owark_Checks_Table extends WP_List_Table {
 			),
 			Owark_Checks_Page::CHECK
 		);
-		echo wp_kses_post( $this->row_actions( array( 'check' => '<a href="' . esc_url( $check ) . '">' . esc_html__( 'Check now', 'owark' ) . '</a>' ), true ) );
+		$actions = array(
+			'mend'  => '<a href="' . esc_url( Owark_Mend_Page::address( $item->id ) ) . '">' . esc_html__( 'Replace or remove', 'owark' ) . '</a>',
+			'check' => '<a href="' . esc_url( $check ) . '">' . esc_html__( 'Check now', 'owark' ) . '</a>',
+		);
+		if ( Owark_Checks::ASIDE !== $item->check_state ) {
+			$aside            = wp_nonce_url(
+				add_query_arg(
+					array(
+						'action'  => Owark_Mend_Page::ASIDE,
+						'link_id' => (int) $item->id,
+					),
+					admin_url( 'admin-post.php' )
+				),
+				Owark_Mend_Page::ASIDE
+			);
+			$actions['aside'] = '<a href="' . esc_url( $aside ) . '">' . esc_html__( 'Set aside', 'owark' ) . '</a>';
+		}
+		echo wp_kses_post( $this->row_actions( $actions, true ) );
 	}
 
 	/**

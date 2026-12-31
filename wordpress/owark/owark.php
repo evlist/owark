@@ -36,6 +36,8 @@ require __DIR__ . '/includes/class-owark-robots.php';
 require __DIR__ . '/includes/class-owark-checker.php';
 require __DIR__ . '/includes/class-owark-checks.php';
 require __DIR__ . '/includes/class-owark-checks-page.php';
+require __DIR__ . '/includes/class-owark-mender.php';
+require __DIR__ . '/includes/class-owark-mend-page.php';
 require __DIR__ . '/includes/class-owark-maintenance.php';
 require __DIR__ . '/includes/class-owark-menu.php';
 require __DIR__ . '/includes/class-owark-tools.php';
@@ -48,6 +50,7 @@ Owark_Menu::register();
 Owark_Maintenance::register();
 Owark_Checks::register();
 Owark_Checks_Page::register();
+Owark_Mend_Page::register();
 Owark_Collector::register();
 Owark_Runner::register();
 Owark_Viewer::register();
@@ -67,7 +70,9 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require __DIR__ . '/includes/class-owark-cli.php';
 	require __DIR__ . '/includes/class-owark-capture-cli.php';
 	require __DIR__ . '/includes/class-owark-check-cli.php';
+	require __DIR__ . '/includes/class-owark-mend-cli.php';
 	WP_CLI::add_command( 'owark links', 'Owark_CLI' );
 	WP_CLI::add_command( 'owark capture', 'Owark_Capture_CLI' );
 	WP_CLI::add_command( 'owark check', 'Owark_Check_CLI' );
+	WP_CLI::add_command( 'owark mend', 'Owark_Mend_CLI' );
 }
