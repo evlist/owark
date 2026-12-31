@@ -29,7 +29,8 @@ Depends on: 022, 023. The replacement by our copy depends on 011.
 - Capability to edit each article, and a nonce.
 - The same as a WP-CLI command, with `--dry-run`, which can be run twice.
 
+- **Decided:** the date of modification of an article does not change.
+
 ## Open
 
-- Whether the date of modification of an article changes.
 - Whether the new address is captured at once (*proposed:* yes).

@@ -42,8 +42,9 @@ time to time, to know which ones answer.
 ## When
 
 - **Decided:** after a failure the checks go on, at a long interval.
-- *Proposed:* a link which answers, every month; a failing one, every week, broken
-  after 4 failures in a row; a broken one, every month, without end.
+- **Decided:** a link which answers, every month; a failing one, every week,
+  broken after 4 failures in a row; a broken one, every month, without end.
+- **Decided:** these intervals and the number of failures are settings.
 - A broken link which answers again becomes *suspect* (slice 023).
 
 ## In the table
@@ -57,6 +58,9 @@ A link has one state, whatever the number of its copies and articles.
 - *Proposed:* `USER_AGENTS.md` at the root of the repository: for each robot, its
   name, its purpose, what it reads, how often, how to stop it in `robots.txt`, and
   where to write.
-- *Open:* rename the robot of the captures `owark-archiver`, in the same form. It
-  would obey `owark-archiver` and `owark`. The comparison of 2026-12-30 showed no
-  difference of answers when the user agent of Chromium comes first.
+- **Decided:** the robot of the captures is renamed `owark-archiver`, without the
+  user agent of Chromium before it:
+  `owark-archiver/<version> (+<address of USER_AGENTS.md>)`. It changes the
+  capture service too.
+- *Proposed:* in `robots.txt` and `X-Robots-Tag` it obeys `owark-archiver`, and
+  still `owark`.
