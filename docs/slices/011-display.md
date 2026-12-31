@@ -5,8 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 011: how the readers see the links and their copies
 
-State: coded on 2026-12-31, tests pass and tried on a throwaway WordPress; not
-tried on a server. Depends on: 010, 022, 024.
+State: coded on 2026-12-31, tests pass; tried on a server. Depends on: 010, 022, 024.
 The reports of the readers are [slice 026](026-reports.md).
 
 Each point is **decided**; those once proposed were accepted on 2026-12-31.
