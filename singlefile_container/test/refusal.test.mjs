@@ -28,6 +28,8 @@ describe( 'robots.txt', () => {
 
 	test( 'a group may name several robots', () => {
 		assert.ok( ! allowed( 'User-agent: other\nUser-agent: owark\n# why\nDisallow: /a # this', '/a' ) );
+		// The name of the archiver wins over that of owark.
+		assert.ok( ! allowed( 'User-agent: owark\nAllow: /\nUser-agent: owark-archiver\nDisallow: /a', '/a' ) );
 	} );
 
 	test( 'the longest rule wins, Allow on a tie', () => {
@@ -66,7 +68,7 @@ describe( 'the answer of the page', () => {
 	} );
 
 	test( 'X-Robots-Tag', async () => {
-		for ( const value of [ 'noarchive', 'noindex, NoArchive', 'owark: noarchive', [ 'otherbot: noindex', 'noarchive' ] ] ) {
+		for ( const value of [ 'noarchive', 'noindex, NoArchive', 'owark: noarchive', 'owark-archiver: noarchive', [ 'otherbot: noindex', 'noarchive' ] ] ) {
 			assert.equal( await refused( 200, { 'x-robots-tag': value } ), 'noarchive', String( value ) );
 		}
 		for ( const value of [ 'noindex', 'otherbot: noarchive', 'otherbot: noindex, noarchive' ] ) {
@@ -135,7 +137,7 @@ describe( 'a capture', () => {
 		const { meta } = await capture( `${ base }/page` );
 		assert.equal( meta.error, null );
 		assert.equal( meta.refusal, null );
-		assert.equal( USER_AGENT, 'owark/1.9 (+https://github.com/evlist/owark)' );
+		assert.equal( USER_AGENT, 'owark-archiver/1.9 (+https://github.com/evlist/owark/blob/master/USER_AGENTS.md)' );
 		assert.ok( requested( '/robots.txt' ) && requested( '/i.png' ) );
 		assert.deepEqual( [ ...new Set( asked.map( ( a ) => a.agent ) ) ], [ USER_AGENT ] );
 	} );

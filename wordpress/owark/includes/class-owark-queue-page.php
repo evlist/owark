@@ -25,16 +25,8 @@ class Owark_Queue_Page {
 	 * Hooks.
 	 */
 	public static function register() {
-		add_action( 'admin_menu', array( __CLASS__, 'add_page' ) );
 		add_action( 'admin_post_' . self::FIRST, array( __CLASS__, 'act' ) );
 		add_action( 'admin_post_' . self::REMOVE, array( __CLASS__, 'act' ) );
-	}
-
-	/**
-	 * The entry of the menu.
-	 */
-	public static function add_page() {
-		add_management_page( __( 'owark queue', 'owark' ), __( 'owark queue', 'owark' ), 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
 	}
 
 	/**
@@ -49,7 +41,7 @@ class Owark_Queue_Page {
 		$link_id = (int) filter_input( INPUT_GET, 'link_id', FILTER_VALIDATE_INT );
 		$post_id = (int) filter_input( INPUT_GET, 'post_id', FILTER_VALIDATE_INT );
 		$done    = self::FIRST === $action ? Owark_Queue::do_first( $link_id, $post_id ) : Owark_Queue::remove( $link_id, $post_id );
-		wp_safe_redirect( add_query_arg( 'done', $done ? $action : 'nothing', admin_url( 'tools.php?page=' . self::PAGE ) ) );
+		wp_safe_redirect( add_query_arg( 'done', $done ? $action : 'nothing', Owark_Menu::address( self::PAGE ) ) );
 		exit;
 	}
 
@@ -90,11 +82,11 @@ class Owark_Queue_Page {
 		);
 		?>
 		<div class="wrap">
-			<h1><?php esc_html_e( 'owark queue', 'owark' ); ?></h1>
+			<h1><?php esc_html_e( 'owark: archive queue', 'owark' ); ?></h1>
 			<?php if ( isset( $told[ $done ] ) ) : ?>
 				<div class="notice notice-success inline"><p><?php echo esc_html( $told[ $done ] ); ?></p></div>
 			<?php endif; ?>
-			<p><a href="<?php echo esc_url( admin_url( 'tools.php?page=' . self::PAGE ) ); ?>" class="button"><?php esc_html_e( 'Refresh', 'owark' ); ?></a></p>
+			<p><a href="<?php echo esc_url( Owark_Menu::address( self::PAGE ) ); ?>" class="button"><?php esc_html_e( 'Refresh', 'owark' ); ?></a></p>
 			<h2><?php esc_html_e( 'Now', 'owark' ); ?></h2>
 			<?php self::now( count( $next ) ); ?>
 			<h2>

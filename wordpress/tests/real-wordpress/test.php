@@ -119,6 +119,11 @@ delete_option( 'owark_settings' );
 $check(
 	'cleans the settings',
 	array(
+		'check_answers'  => 30,
+		'check_failing'  => 7,
+		'check_broken'   => 30,
+		'broken_after'   => 4,
+		'check'          => false,
 		'post_types'     => array( 'page' ),
 		'comments'       => true,
 		'comment_author' => false,

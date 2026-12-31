@@ -78,7 +78,7 @@ On a server, start only the service named `service`; the other services of `comp
 
 ## Refusals
 
-The command announces itself as `owark/1.9 (+https://github.com/evlist/owark)` and keeps no copy of a page its site does not want archived: `robots.txt`, `noarchive`, 401, 403, 429 ([slice 002](../docs/slices/002-refusals.md)). A site can forbid it by the name `owark`.
+The command announces itself as `owark-archiver/1.9 (+https://github.com/evlist/owark/blob/master/USER_AGENTS.md)` and keeps no copy of a page its site does not want archived: `robots.txt`, `noarchive`, 401, 403, 429 ([slice 002](../docs/slices/002-refusals.md)). A site can forbid it by the name `owark-archiver`, or `owark` ([USER_AGENTS.md](../USER_AGENTS.md)).
 
 **The network is not isolated yet** (slice 004): the container reaches whatever the host's default Docker network reaches, internal addresses included. Capture only addresses you trust.
 

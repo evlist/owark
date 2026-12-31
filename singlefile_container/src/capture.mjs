@@ -32,7 +32,7 @@ export const DEFAULTS = {
 };
 
 const [ major, minor ] = version.split( '.' );
-export const USER_AGENT = `${ PRODUCT }/${ major }.${ minor } (+https://github.com/evlist/owark)`;
+export const USER_AGENT = `${ PRODUCT }/${ major }.${ minor } (+https://github.com/evlist/owark/blob/master/USER_AGENTS.md)`;
 
 const IDLE_TIMEOUT = 10_000;
 const MAX_SCROLLS = 100;

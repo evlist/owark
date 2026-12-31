@@ -297,6 +297,10 @@ class Owark_List_Table extends WP_List_Table {
 		} elseif ( '' !== (string) $item->error ) {
 			echo '<br>' . esc_html( $item->error );
 		}
+		if ( Owark_Checks::BROKEN === $item->check_state ) {
+			/* translators: %s: date. */
+			echo '<br><em>' . esc_html( sprintf( __( 'Link broken since %s', 'owark' ), get_date_from_gmt( $item->check_since, 'Y-m-d' ) ) ) . '</em>';
+		}
 		if ( $item->redirected && Owark_Links::sent_home( $item->url, $item->final_url ) ) {
 			echo '<br><em>' . esc_html__( 'Sent to a home page', 'owark' ) . '</em>';
 		}

@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 022: checking the links
 
-State: proposed (2026-12-31).
+State: coded on 2026-12-31, tests pass; not tried on a server.
 
 Depends on: 008, 012, 016.
 
@@ -64,3 +64,10 @@ A link has one state, whatever the number of its copies and articles.
   capture service too.
 - *Proposed:* in `robots.txt` and `X-Robots-Tag` it obeys `owark-archiver`, and
   still `owark`.
+
+## Tried
+
+On 2026-12-31, on a throwaway WordPress: the tests, the pages in a browser, the
+update of a base of the previous version, and four public addresses over HTTPS.
+The two user agents have not been compared on real links
+(`wp owark check url <address> [--plain]` does it).

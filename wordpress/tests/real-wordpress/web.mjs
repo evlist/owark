@@ -22,6 +22,20 @@ createServer( ( request, response ) => {
 		setTimeout( () => response.writeHead( 200, { 'Content-Type': 'text/html' } ).end( '<title>Slow</title>' ), 4000 );
 		return;
 	}
+	const path = request.url.split( '?' )[ 0 ];
+	const redirection = { '/moved': 301, '/elsewhere': 302 }[ path ];
+	if ( redirection ) {
+		response.writeHead( redirection, { Location: '/page' } ).end();
+		return;
+	}
+	if ( path === '/no-head' ) {
+		response.writeHead( request.method === 'HEAD' ? 405 : 200, { 'Content-Type': 'text/html' } ).end( '<title>No head</title>' );
+		return;
+	}
+	if ( path === '/forbidden' || path === '/error' ) {
+		response.writeHead( path === '/error' ? 500 : 403 ).end( 'no' );
+		return;
+	}
 	const [ status, type, body ] = pages[ request.url.split( '?' )[ 0 ] ] ?? [ 404, 'text/html', 'no' ];
 	response.writeHead( status, { 'Content-Type': `${ type }; charset=utf-8`, ...( status === 429 && { 'Retry-After': '7200' } ), ...( status === 301 && { Location: '/' } ) } );
 	response.end( body );

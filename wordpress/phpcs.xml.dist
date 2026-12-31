@@ -12,6 +12,8 @@
 	<!-- cURL is set through the hook of the HTTP API, to reach a Unix socket. -->
 	<rule ref="WordPress.WP.AlternativeFunctions.curl_curl_setopt">
 		<exclude-pattern>*/class-owark-service.php</exclude-pattern>
+		<!-- And to hold the link checker to the address it has judged. -->
+		<exclude-pattern>*/class-owark-checker.php</exclude-pattern>
 	</rule>
 	<!-- The copies are written whole, then renamed, also from WP-Cron. -->
 	<rule ref="WordPress.WP.AlternativeFunctions">

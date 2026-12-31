@@ -17,6 +17,7 @@ wp core install --url=http://site.test --title=Test --admin_user=admin --admin_p
 wp plugin activate owark
 wp eval-file /tests/test.php
 wp eval-file /tests/capture.php
+wp eval-file /tests/checks.php
 # The scheduled task, run by Apache as on a site.
 wp eval-file /tests/schedule.php
 # Each command leaves the lock of WP-Cron behind: removed without loading WordPress.

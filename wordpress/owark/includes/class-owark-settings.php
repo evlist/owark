@@ -16,6 +16,7 @@ defined( 'ABSPATH' ) || exit;
 class Owark_Settings {
 
 	const OPTION = 'owark_settings';
+	const PAGE   = 'owark';
 
 	/**
 	 * Settings of a site that saved none.
@@ -28,6 +29,11 @@ class Owark_Settings {
 			'comments'       => false,
 			'comment_author' => false,
 			'capture'        => false,
+			'check'          => false,
+			'check_answers'  => 30,
+			'check_failing'  => 7,
+			'check_broken'   => 30,
+			'broken_after'   => 4,
 			'excluded'       => (string) wp_parse_url( home_url(), PHP_URL_HOST ),
 			'socket'         => '/run/owark/owark.sock',
 		);
@@ -41,6 +47,20 @@ class Owark_Settings {
 	public static function get() {
 		$saved = get_option( self::OPTION, array() );
 		return array_merge( self::defaults(), is_array( $saved ) ? $saved : array() );
+	}
+
+	/**
+	 * The numbers of the link checker.
+	 *
+	 * @return array Key => label, default, most.
+	 */
+	public static function intervals() {
+		return array(
+			'check_answers' => array( __( 'days between the checks of a link which answers', 'owark' ), 30, 365 ),
+			'check_failing' => array( __( 'days between the checks of a link which fails', 'owark' ), 7, 365 ),
+			'check_broken'  => array( __( 'days between the checks of a broken link', 'owark' ), 30, 365 ),
+			'broken_after'  => array( __( 'failures in a row after which a link is broken', 'owark' ), 4, 20 ),
+		);
 	}
 
 	/**
@@ -76,7 +96,14 @@ class Owark_Settings {
 			$socket = self::defaults()['socket'];
 		}
 
-		return array(
+		$numbers = array();
+		foreach ( self::intervals() as $key => $label ) {
+			$value           = (int) ( $input[ $key ] ?? 0 );
+			$numbers[ $key ] = $value < 1 ? $label[1] : min( $value, $label[2] );
+		}
+
+		return $numbers + array(
+			'check'          => ! empty( $input['check'] ),
 			'post_types'     => array_values( array_intersect( $types, array_keys( self::choosable_types() ) ) ),
 			'comments'       => ! empty( $input['comments'] ),
 			'comment_author' => ! empty( $input['comment_author'] ),
@@ -101,13 +128,6 @@ class Owark_Settings {
 	}
 
 	/**
-	 * Adds the page under Settings.
-	 */
-	public static function add_page() {
-		add_options_page( __( 'owark', 'owark' ), __( 'owark', 'owark' ), 'manage_options', 'owark', array( __CLASS__, 'render_page' ) );
-	}
-
-	/**
 	 * Prints the page.
 	 */
 	public static function render_page() {
@@ -116,18 +136,10 @@ class Owark_Settings {
 		}
 		$settings = self::get();
 		$name     = self::OPTION;
-		$counts   = Owark_Queue::counts();
 		?>
 		<div class="wrap">
-			<h1><?php esc_html_e( 'owark: the Open Web Archive', 'owark' ); ?></h1>
-			<p>
-				<a href="<?php echo esc_url( admin_url( 'tools.php?page=' . Owark_Tools::PAGE ) ); ?>">
-					<?php
-					/* translators: %d: number of addresses. */
-					echo esc_html( sprintf( _n( '%d address collected: see the captures.', '%d addresses collected: see the captures.', $counts['links'], 'owark' ), $counts['links'] ) );
-					?>
-				</a>
-			</p>
+			<h1><?php esc_html_e( 'owark: settings', 'owark' ); ?></h1>
+			<?php settings_errors(); ?>
 			<form method="post" action="options.php">
 				<?php settings_fields( 'owark' ); ?>
 				<table class="form-table" role="presentation">
@@ -138,6 +150,21 @@ class Owark_Settings {
 								<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[capture]" value="1" <?php checked( $settings['capture'] ); ?>>
 								<?php esc_html_e( 'Capture the pages, in the background', 'owark' ); ?>
 							</label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Link checker', 'owark' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[check]" value="1" <?php checked( $settings['check'] ); ?>>
+								<?php esc_html_e( 'Check the links, in the background', 'owark' ); ?>
+							</label>
+							<?php foreach ( self::intervals() as $key => $label ) : ?>
+								<p><label>
+									<input type="number" min="1" max="<?php echo esc_attr( $label[2] ); ?>" class="small-text" name="<?php echo esc_attr( $name . '[' . $key . ']' ); ?>" value="<?php echo esc_attr( $settings[ $key ] ); ?>">
+									<?php echo esc_html( $label[0] ); ?>
+								</label></p>
+							<?php endforeach; ?>
 						</td>
 					</tr>
 					<tr>
@@ -181,7 +208,7 @@ class Owark_Settings {
 				</table>
 				<?php submit_button(); ?>
 			</form>
-			<p><?php esc_html_e( 'A change applies to what is published or edited from now on. For the existing contents, collect the links from the Tools page.', 'owark' ); ?></p>
+			<p><?php esc_html_e( 'A change applies to what is published or edited from now on. For the existing contents, collect the links from owark > Tools.', 'owark' ); ?></p>
 		</div>
 		<?php
 	}

@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Queue {
 
-	const SCHEMA         = 4;
+	const SCHEMA         = 5;
 	const SCHEMA_OPTION  = 'owark_schema';
 	const STATE_PENDING  = 'pending';
 	const STATE_ARCHIVED = 'archived';
@@ -85,9 +85,19 @@ class Owark_Queue {
 				url text NOT NULL,
 				site varchar(191) NOT NULL DEFAULT '',
 				created datetime NOT NULL,
+				check_state varchar(20) NOT NULL DEFAULT '',
+				check_status smallint unsigned NOT NULL DEFAULT 0,
+				check_error varchar(255) NOT NULL DEFAULT '',
+				check_url text NULL,
+				check_fails smallint unsigned NOT NULL DEFAULT 0,
+				checked datetime NULL,
+				check_since datetime NULL,
+				check_next datetime NULL,
 				PRIMARY KEY  (id),
 				UNIQUE KEY url_hash (url_hash),
-				KEY site (site)
+				KEY site (site),
+				KEY check_state (check_state),
+				KEY check_next (check_next)
 			) $collate;"
 		);
 		dbDelta(
@@ -174,6 +184,10 @@ class Owark_Queue {
 		delete_option( 'owark_lock' );
 		delete_option( 'owark_generation' );
 		wp_clear_scheduled_hook( 'owark_capture' );
+		wp_clear_scheduled_hook( 'owark_check' );
+		delete_option( 'owark_check_lock' );
+		// The rules of robots.txt kept for a day.
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name LIKE %s OR option_name LIKE %s', $wpdb->options, $wpdb->esc_like( '_transient_owark_' ) . '%', $wpdb->esc_like( '_transient_timeout_owark_' ) . '%' ) );
 		delete_option( Owark_Settings::OPTION );
 	}
 

@@ -3,7 +3,9 @@
 
 // What a site says about being archived.
 
-export const PRODUCT = 'owark';
+export const PRODUCT = 'owark-archiver';
+// The names obeyed, the closest first: a site may name the archiver, or all of owark.
+export const NAMES = [ PRODUCT, 'owark' ];
 const MAX_ROBOTS_BYTES = 500 * 1024;
 
 const MAX_TEXT = 500;
@@ -72,9 +74,8 @@ export function robotsRules( text ) {
 			}
 		}
 	}
-	const named = groups.filter( ( g ) => g.agents.includes( PRODUCT ) );
-	const chosen = named.length ? named : groups.filter( ( g ) => g.agents.includes( '*' ) );
-	const agent = named.length ? PRODUCT : '*';
+	const agent = NAMES.find( ( name ) => groups.some( ( g ) => g.agents.includes( name ) ) ) ?? '*';
+	const chosen = groups.filter( ( g ) => g.agents.includes( agent ) );
 	return chosen.flatMap( ( g ) => g.rules.map( ( rule ) => ( { ...rule, group: agent } ) ) );
 }
 
@@ -181,7 +182,7 @@ function holdsNoarchive( value ) {
 		const scoped = directive.match( /^([^:\s]+)\s*:\s*(.*)$/ );
 		// Some directives take a value; anything else before a colon names a robot.
 		if ( scoped && ! /^(unavailable_after|max-snippet|max-image-preview|max-video-preview)$/.test( scoped[ 1 ] ) ) {
-			forUs = scoped[ 1 ] === PRODUCT;
+			forUs = NAMES.includes( scoped[ 1 ] );
 			directive = scoped[ 2 ];
 		}
 		if ( forUs && directive === 'noarchive' ) {
@@ -229,10 +230,10 @@ export async function checkAnswer( status, list, { url = null, statusText = '', 
 /** Throws when the page itself says no. */
 export async function checkPage( page ) {
 	const metas = await page.evaluate(
-		( product ) => [ ...document.querySelectorAll( 'meta[name][content]' ) ]
-			.filter( ( meta ) => [ 'robots', product ].includes( meta.name.trim().toLowerCase() ) )
+		( names ) => [ ...document.querySelectorAll( 'meta[name][content]' ) ]
+			.filter( ( meta ) => names.includes( meta.name.trim().toLowerCase() ) )
 			.map( ( meta ) => ( { name: meta.name, value: meta.content } ) ),
-		PRODUCT
+		[ 'robots', ...NAMES ]
 	);
 	const meta = metas.find( ( m ) => holdsNoarchive( m.value ) );
 	if ( meta ) {
