@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// HTTP on a Unix socket: POST /capture and GET /health. No port is opened.
+// HTTP on a Unix socket: POST /capture, GET /capture/<ticket> and GET /health. No
+// port is opened.
 
+import { randomUUID } from 'node:crypto';
 import { chmod, chown, lstat, unlink } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { createServer } from 'node:http';
@@ -12,6 +14,8 @@ import { createQueue, QueueFull } from './queue.mjs';
 
 const MAX_BODY = 16 * 1024;
 const BUSY_RETRY_SECONDS = 60;
+// The longest one answer may be waited for, with a ticket.
+const MAX_WAIT = 60;
 
 export const SERVICE_DEFAULTS = {
 	socket: '/run/owark/owark.sock',
@@ -19,6 +23,8 @@ export const SERVICE_DEFAULTS = {
 	socketGroup: null,
 	queue: 10,
 	siteDelay: 10_000,
+	// How long a ticket nobody asks about is kept.
+	ticketExpiry: 60_000,
 	// What the supervisor says; 'frozen' turns the captures away.
 	state: { status: 'ok' },
 	// Called by POST /update, when there is a supervisor.
@@ -85,7 +91,7 @@ async function readRequest( request ) {
 	} catch {
 		throw new HttpError( 400, 'the body is not JSON' );
 	}
-	const { url, screenshot = false, gzip = false, thumbnail = false, ...others } = body ?? {};
+	const { url, screenshot = false, gzip = false, thumbnail = false, wait = null, ...others } = body ?? {};
 	if ( typeof url !== 'string' || ! URL.canParse( url ) ) {
 		throw new HttpError( 400, 'url must be an address' );
 	}
@@ -98,10 +104,13 @@ async function readRequest( request ) {
 	if ( typeof thumbnail !== 'boolean' ) {
 		throw new HttpError( 400, 'thumbnail must be true or false' );
 	}
+	if ( wait !== null && ! ( Number.isInteger( wait ) && wait >= 1 && wait <= MAX_WAIT ) ) {
+		throw new HttpError( 400, `wait must be a number of seconds, 1 to ${ MAX_WAIT }` );
+	}
 	if ( Object.keys( others ).length ) {
 		throw new HttpError( 400, `unknown field: ${ Object.keys( others )[ 0 ] }` );
 	}
-	return { url, screenshot, gzip, thumbnail };
+	return { url, screenshot, gzip, thumbnail, wait };
 }
 
 /** Removes a socket left by a service that was killed, and nothing else. */
@@ -139,6 +148,48 @@ export async function serve( options = {}, capture = realCapture ) {
 	const stop = new AbortController();
 	let state = settings.state;
 	const frozen = () => state.status === 'frozen';
+	// The captures whose callers come back for them.
+	const tickets = new Map();
+
+	function deliver( response, { result, body } ) {
+		response.writeHead( 200, {
+			'Content-Type': 'application/x-tar',
+			'Content-Length': body.length,
+			'Owark-Result': outcome( result.meta ),
+		} );
+		response.end( body );
+	}
+
+	/** Answers about a ticket: the capture if it is there in time. */
+	async function follow( response, ticket ) {
+		clearTimeout( ticket.expiry );
+		ticket.watchers++;
+		response.once( 'close', () => {
+			if ( --ticket.watchers === 0 && tickets.has( ticket.id ) ) {
+				ticket.expiry = setTimeout( () => {
+					tickets.delete( ticket.id );
+					ticket.gone.abort( new Error( 'the caller went away' ) );
+				}, settings.ticketExpiry );
+			}
+		} );
+		let timer;
+		const late = new Promise( ( resolve ) => {
+			timer = setTimeout( resolve, ticket.wait * 1000, null );
+		} );
+		const settled = await Promise.race( [ ticket.done, late ] );
+		clearTimeout( timer );
+		if ( response.destroyed ) {
+			return;
+		}
+		if ( ! settled ) {
+			return send( response, 202, { ticket: ticket.id } );
+		}
+		tickets.delete( ticket.id );
+		if ( settled.error ) {
+			throw settled.error;
+		}
+		deliver( response, settled );
+	}
 
 	async function answer( request, response ) {
 		if ( request.method === 'GET' && request.url === '/health' ) {
@@ -151,6 +202,17 @@ export async function serve( options = {}, capture = realCapture ) {
 			settings.update();
 			return send( response, 202, state );
 		}
+		const id = request.url.match( /^\/capture\/([0-9a-f-]+)$/ )?.[ 1 ];
+		if ( id ) {
+			if ( request.method !== 'GET' ) {
+				throw new HttpError( 405, 'use GET', { Allow: 'GET' } );
+			}
+			const ticket = tickets.get( id );
+			if ( ! ticket ) {
+				throw new HttpError( 404, 'unknown ticket' );
+			}
+			return follow( response, ticket );
+		}
 		if ( request.url !== '/capture' ) {
 			throw new HttpError( 404, 'not found' );
 		}
@@ -158,30 +220,32 @@ export async function serve( options = {}, capture = realCapture ) {
 			throw new HttpError( 405, 'use POST', { Allow: 'POST' } );
 		}
 		const gone = new AbortController();
-		response.on( 'close', () => response.writableFinished || gone.abort( new Error( 'the caller went away' ) ) );
-		const { url, screenshot, gzip, thumbnail } = await readRequest( request );
+		const left = () => response.writableFinished || gone.abort( new Error( 'the caller went away' ) );
+		response.on( 'close', left );
+		const { url, screenshot, gzip, thumbnail, wait } = await readRequest( request );
 		const { protocol, hostname } = new URL( url );
 		const signal = AbortSignal.any( [ gone.signal, stop.signal ] );
 		const site = protocol === 'file:' ? null : hostname;
 		if ( frozen() ) {
 			throw new Frozen();
 		}
-		const result = await queue.add( site, signal, async () => {
+		const done = queue.add( site, signal, async () => {
 			const address = shown( url );
 			const started = Date.now();
 			// Written before: a capture which takes the process down is named.
 			settings.log( `capture ${ address }` );
-			const done = await capture( url, { ...settings.capture, screenshot, gzip, thumbnail, signal } );
-			settings.log( `done ${ address }: ${ summary( done, Date.now() - started ) }` );
-			return done;
-		} );
-		const body = await archive( result );
-		response.writeHead( 200, {
-			'Content-Type': 'application/x-tar',
-			'Content-Length': body.length,
-			'Owark-Result': outcome( result.meta ),
-		} );
-		response.end( body );
+			const result = await capture( url, { ...settings.capture, screenshot, gzip, thumbnail, signal } );
+			settings.log( `done ${ address }: ${ summary( result, Date.now() - started ) }` );
+			return result;
+		} ).then( async ( result ) => ( { result, body: await archive( result ) } ) );
+		if ( wait === null ) {
+			return deliver( response, await done );
+		}
+		// The caller may leave this request: the ticket says whether it is still there.
+		response.off( 'close', left );
+		const ticket = { id: randomUUID(), wait, gone, watchers: 0, done: done.catch( ( error ) => ( { error } ) ) };
+		tickets.set( ticket.id, ticket );
+		return follow( response, ticket );
 	}
 
 	const server = createServer( ( request, response ) => {
@@ -226,6 +290,7 @@ export async function serve( options = {}, capture = realCapture ) {
 
 		close() {
 			stop.abort( new Error( 'the service stops' ) );
+			tickets.forEach( ( ticket ) => clearTimeout( ticket.expiry ) );
 			return new Promise( ( resolve ) => {
 				server.close( resolve );
 				server.closeIdleConnections();

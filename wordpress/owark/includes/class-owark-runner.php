@@ -139,7 +139,13 @@ class Owark_Runner {
 				),
 				false
 			);
-			$result = Owark_Service::capture( $link->url );
+			$result = Owark_Service::capture(
+				$link->url,
+				static function () {
+					// Waiting behind the captures of another site is not being silent.
+					update_option( self::LOCK, time(), false );
+				}
+			);
 			delete_option( self::CURRENT );
 			if ( ! is_wp_error( $result ) ) {
 				// The service answers: what an earlier run met is over.

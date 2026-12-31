@@ -17,6 +17,11 @@ const pages = {
 };
 
 createServer( ( request, response ) => {
+	// A page which is slow to come.
+	if ( request.url === '/slow' ) {
+		setTimeout( () => response.writeHead( 200, { 'Content-Type': 'text/html' } ).end( '<title>Slow</title>' ), 4000 );
+		return;
+	}
 	const [ status, type, body ] = pages[ request.url.split( '?' )[ 0 ] ] ?? [ 404, 'text/html', 'no' ];
 	response.writeHead( status, { 'Content-Type': `${ type }; charset=utf-8`, ...( status === 429 && { 'Retry-After': '7200' } ), ...( status === 301 && { Location: '/' } ) } );
 	response.end( body );

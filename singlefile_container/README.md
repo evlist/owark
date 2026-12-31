@@ -45,6 +45,7 @@ sudo curl --unix-socket "$(docker volume inspect -f '{{.Mountpoint}}' singlefile
 - `GET /health` tells whether a capture is running and how many wait.
 - The log (`docker compose logs service`) has a line when a capture starts, with its address, and one when it ends: outcome, HTTP status, reason, size, duration and memory of the process. A capture which takes the service down is the last one started.
 - One capture at a time; a caller that goes away cancels its own.
+- A caller which will not wait long sends `"wait": 30`: it gets `202` and a ticket, keeps its place and comes back with `GET /capture/<ticket>` ([slice 021](../docs/slices/021-waiting-with-a-ticket.md)).
 - A caller mounts the volume (read-only is enough) and belongs to the group `OWARK_CALLER_GID` (33, `www-data`). `sh test/socket-access.sh` checks who may call.
 - Old archives: a second instance without network, the only one allowed to read `file:` URLs, with its own socket: `OWARK_ARCHIVES=/path docker compose --profile files up -d files`.
 

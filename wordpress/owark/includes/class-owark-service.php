@@ -19,22 +19,47 @@ class Owark_Service {
 	const MAX_BYTES = 67108864;
 
 	/**
+	 * Seconds one answer is waited for, and how many times one comes back with a
+	 * ticket: half an hour in all.
+	 */
+	const WAIT  = 30;
+	const TURNS = 60;
+
+	/**
 	 * Asks for one capture, compressed.
 	 *
-	 * @param string $url Address.
+	 * @param string        $url           Address.
+	 * @param callable|null $still_waiting Called each time the service says to come back.
 	 * @return array|WP_Error With 'meta', 'page' and 'document' (a PDF; null without) and 'thumbnail' (null without).
 	 */
-	public static function capture( $url ) {
+	public static function capture( $url, $still_waiting = null ) {
 		$asked    = array(
 			'url'       => $url,
 			'gzip'      => true,
 			'thumbnail' => true,
+			'wait'      => self::WAIT,
 		);
 		$response = self::request( 'POST', '/capture', $asked );
-		// A service older than the thumbnails refuses the field.
-		if ( ! is_wp_error( $response ) && 400 === wp_remote_retrieve_response_code( $response ) && str_contains( wp_remote_retrieve_body( $response ), 'unknown field: thumbnail' ) ) {
-			unset( $asked['thumbnail'] );
+		// An older service refuses the fields it does not know, one at a time.
+		while ( ! is_wp_error( $response ) && 400 === wp_remote_retrieve_response_code( $response )
+			&& preg_match( '/unknown field: (thumbnail|wait)\b/', wp_remote_retrieve_body( $response ), $unknown ) && isset( $asked[ $unknown[1] ] ) ) {
+			unset( $asked[ $unknown[1] ] );
 			$response = self::request( 'POST', '/capture', $asked );
+		}
+		// Others are served first: the place is kept, one comes back.
+		$turns = 0;
+		while ( ! is_wp_error( $response ) && 202 === wp_remote_retrieve_response_code( $response ) ) {
+			$ticket = (string) ( json_decode( wp_remote_retrieve_body( $response ), true )['ticket'] ?? '' );
+			if ( ++$turns > self::TURNS || ! wp_is_uuid( $ticket ) ) {
+				return new WP_Error( 'owark_unavailable', 'the service does not give the capture' );
+			}
+			if ( $still_waiting ) {
+				call_user_func( $still_waiting );
+			}
+			$response = self::request( 'GET', '/capture/' . $ticket );
+			if ( ! is_wp_error( $response ) && 404 === wp_remote_retrieve_response_code( $response ) ) {
+				return new WP_Error( 'owark_unavailable', 'the service has lost the request' );
+			}
 		}
 		if ( is_wp_error( $response ) ) {
 			// Nobody listens: this says nothing about the address.

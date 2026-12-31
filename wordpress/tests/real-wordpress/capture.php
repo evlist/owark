@@ -62,7 +62,7 @@ $check( 'the copy has the text and no script of the page', array( true, false, f
 $image = Owark_Storage::thumbnails() . "/{$copy->file}.jpg";
 $check( 'the image of the page is kept apart', "\xFF\xD8\xFF", is_file( $image ) ? substr( file_get_contents( $image ), 0, 3 ) : '' );
 $check( 'and has an address', true, str_ends_with( (string) Owark_Storage::thumbnail_address( $copy->file ), "/uploads/owark-thumbs/{$copy->file}.jpg" ) );
-$old_service = function ( $pre, $args, $url ) use ( &$asked_bodies ) {
+$old_service = function ( $pre, $args ) use ( &$asked_bodies ) {
 	$asked_bodies[] = $args['body'];
 	return str_contains( $args['body'], 'thumbnail' ) ? array(
 		'response' => array( 'code' => 400 ),
@@ -70,10 +70,39 @@ $old_service = function ( $pre, $args, $url ) use ( &$asked_bodies ) {
 		'body'     => '{"error":"unknown field: thumbnail"}',
 	) : $pre;
 };
-add_filter( 'pre_http_request', $old_service, 10, 3 );
+add_filter( 'pre_http_request', $old_service, 10, 2 );
 $answer = Owark_Service::capture( 'http://web/page' );
 remove_filter( 'pre_http_request', $old_service, 10 );
 $check( 'a service without thumbnails is asked without', array( 2, false, null ), array( count( $asked_bodies ), is_wp_error( $answer ), is_wp_error( $answer ) ? '' : $answer['thumbnail'] ) );
+
+// Not ready at once: a ticket, and one comes back.
+$impatient = function ( $args ) {
+	if ( is_string( $args['body'] ?? null ) ) {
+		$args['body'] = str_replace( '"wait":30', '"wait":1', $args['body'] );
+	}
+	return $args;
+};
+add_filter( 'http_request_args', $impatient );
+$turns  = 0;
+$answer = Owark_Service::capture(
+	'http://web/slow',
+	function () use ( &$turns ) {
+		++$turns;
+	}
+);
+remove_filter( 'http_request_args', $impatient );
+$check( 'comes back with its ticket until the capture is there', array( true, 'Slow' ), array( $turns > 0, is_wp_error( $answer ) ? $answer->get_error_message() : $answer['meta']['title'] ) );
+$forgot = function ( $pre, $args ) {
+	return 'POST' === $args['method'] ? array(
+		'response' => array( 'code' => 202 ),
+		'headers'  => array(),
+		'body'     => '{"ticket":"00000000-0000-4000-8000-000000000000"}',
+	) : $pre;
+};
+add_filter( 'pre_http_request', $forgot, 10, 2 );
+$answer = Owark_Service::capture( 'http://web/page' );
+remove_filter( 'pre_http_request', $forgot );
+$check( 'a lost ticket says nothing about the address', 'owark_unavailable', is_wp_error( $answer ) ? $answer->get_error_code() : '' );
 
 $later = $target( 'http://web/later', $post );
 $check( 'comes back when told', array( 'pending', '1' ), array( $later->state, $later->attempts ) );

@@ -261,3 +261,51 @@ test( 'the commands serve, health and request work together', async () => {
 	running.kill( 'SIGTERM' );
 	assert.equal( ( await once( running, 'exit' ) )[ 0 ], 0 );
 } );
+
+test( 'a caller which will not wait gets a ticket, and keeps its place', async () => {
+	const socket = newSocket();
+	const { calls, capture, started } = fake();
+	const service = await serve( { socket, siteDelay: 0, log: () => {} }, capture );
+	const first = post( socket, { url: 'http://a.example/1' } );
+	await started( 1 );
+	const waiting = await post( socket, { url: 'http://b.example/2', wait: 1 } );
+	assert.equal( waiting.status, 202 );
+	const { ticket } = JSON.parse( waiting.body );
+	const third = post( socket, { url: 'http://c.example/3' } );
+	const again = await call( socket, 'GET', `/capture/${ ticket }` );
+	assert.equal( again.status, 202 );
+	calls[ 0 ].end();
+	await started( 2 );
+	assert.equal( calls[ 1 ].url, 'http://b.example/2' );
+	calls[ 1 ].end();
+	const result = await call( socket, 'GET', `/capture/${ ticket }` );
+	assert.equal( result.status, 200 );
+	assert.equal( JSON.parse( untar( result.body, 'meta.json' ) ).requested, 'http://b.example/2' );
+	assert.equal( ( await call( socket, 'GET', `/capture/${ ticket }` ) ).status, 404 );
+	await started( 3 );
+	calls[ 2 ].end();
+	await Promise.all( [ first, third ] );
+	await service.close();
+} );
+
+test( 'a ticket nobody asks about is given up', async () => {
+	const socket = newSocket();
+	const { calls, capture, started } = fake();
+	const service = await serve( { socket, siteDelay: 0, ticketExpiry: 100, log: () => {} }, capture );
+	const waiting = await post( socket, { url: 'http://a.example/1', wait: 1 } );
+	const { ticket } = JSON.parse( waiting.body );
+	await started( 1 );
+	await sleep( 300 );
+	assert.equal( calls[ 0 ].options.signal.aborted, true );
+	assert.equal( ( await call( socket, 'GET', `/capture/${ ticket }` ) ).status, 404 );
+	await service.close();
+} );
+
+test( 'a capture ready in time needs no ticket, and the wait is bounded', async () => {
+	const socket = newSocket();
+	const capture = async ( url ) => ( { meta: { requested: url, error: null, refusal: null }, files: {} } );
+	const service = await serve( { socket, siteDelay: 0, log: () => {} }, capture );
+	assert.equal( ( await post( socket, { url: 'http://a.example/', wait: 30 } ) ).status, 200 );
+	assert.equal( ( await post( socket, { url: 'http://a.example/', wait: 3600 } ) ).status, 400 );
+	await service.close();
+} );
