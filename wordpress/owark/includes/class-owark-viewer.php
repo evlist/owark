@@ -12,7 +12,7 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Answers ?owark_copy=<id>.
+ * Answers ?owark_copy=<name of the copy>: a number would invite to count.
  */
 class Owark_Viewer {
 
@@ -37,7 +37,8 @@ class Owark_Viewer {
 	 * @return string
 	 */
 	public static function address( $id ) {
-		return add_query_arg( self::PARAMETER, (int) $id, home_url( '/' ) );
+		$capture = Owark_Captures::get( (int) $id );
+		return add_query_arg( self::PARAMETER, $capture ? $capture->file : '', home_url( '/' ) );
 	}
 
 	/**
@@ -85,11 +86,11 @@ class Owark_Viewer {
 	 * Sends a copy when one is asked.
 	 */
 	public static function serve() {
-		$id = filter_input( INPUT_GET, self::PARAMETER, FILTER_VALIDATE_INT );
-		if ( null === $id ) {
+		$name = filter_input( INPUT_GET, self::PARAMETER );
+		if ( null === $name ) {
 			return;
 		}
-		$capture = false === $id ? null : self::visible( $id );
+		$capture = self::visible( Owark_Captures::named( (string) $name ) );
 		$html    = $capture ? Owark_Storage::read( $capture->file ) : null;
 		$pdf     = $capture && null === $html ? Owark_Storage::document( $capture->file ) : null;
 		if ( null !== $pdf ) {

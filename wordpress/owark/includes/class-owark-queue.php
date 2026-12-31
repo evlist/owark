@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Queue {
 
-	const SCHEMA         = 6;
+	const SCHEMA         = 7;
 	const SCHEMA_OPTION  = 'owark_schema';
 	const STATE_PENDING  = 'pending';
 	const STATE_ARCHIVED = 'archived';
@@ -151,7 +151,8 @@ class Owark_Queue {
 				banner tinyint unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id),
 				KEY link (link_id),
-				KEY outcome (outcome)
+				KEY outcome (outcome),
+				KEY file (file(191))
 			) $collate;"
 		);
 		// "Set aside" of the previous version is the decision that the link is OK.

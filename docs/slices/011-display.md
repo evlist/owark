@@ -64,6 +64,8 @@ which is still online publishes the content of others again: its author may ask
 for it to be withdrawn.
 
 - The copy says its source and date, is not indexed, and runs no script (as now).
+- A copy is asked by its name, as its thumbnail, not by a number one could count
+  through.
 - "Unusable" withdraws it at once.
 - [USER_AGENTS.md](../../USER_AGENTS.md) says who sees the copies.
 

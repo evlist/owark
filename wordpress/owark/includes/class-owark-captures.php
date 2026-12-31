@@ -189,6 +189,17 @@ class Owark_Captures {
 	}
 
 	/**
+	 * The capture of a copy, from its name.
+	 *
+	 * @param string $name Name of the files of a copy.
+	 * @return int Capture, 0 without any.
+	 */
+	public static function named( $name ) {
+		global $wpdb;
+		return '' === $name ? 0 : (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE file = %s', self::table(), $name ) );
+	}
+
+	/**
 	 * The copy shown for a link in an article: that of the article, else the
 	 * latest of the link.
 	 *
