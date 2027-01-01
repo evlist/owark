@@ -3,12 +3,19 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-/* :where() keeps these weak: a theme styles them as it likes. */
-:where(.owark-menu) {
+/*
+ * Where the icon stands holds against the resets of themes, which zero the
+ * padding of every span. How it looks stays weak, with :where(): a theme styles
+ * it as it likes.
+ */
+.owark-menu {
 	display: inline;
 	position: relative;
-	margin-right: 0.2em;
-	padding-left: 1.05em;
+	margin: 0 0.2em 0 0;
+	padding: 0 0 0 1.05em;
+}
+
+:where(.owark-menu) {
 	cursor: pointer;
 	opacity: 0.4;
 }
@@ -18,13 +25,16 @@
 }
 
 /* Drawn as a mask: the icon takes the colour of the text. */
-:where(.owark-menu)::before {
+.owark-menu::before {
 	content: "";
 	position: absolute;
 	left: 0;
 	top: 0.1em;
 	width: 0.95em;
 	height: 0.95em;
+}
+
+:where(.owark-menu)::before {
 	background: currentcolor;
 	-webkit-mask: var(--owark-icon) center / contain no-repeat;
 	mask: var(--owark-icon) center / contain no-repeat;

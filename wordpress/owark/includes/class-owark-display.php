@@ -59,9 +59,11 @@ class Owark_Display {
 		if ( ! Owark_Settings::get()['display'] ) {
 			return;
 		}
-		$file = dirname( __DIR__ ) . '/owark.php';
-		wp_enqueue_style( 'owark-display', plugins_url( 'assets/display.css', $file ), array(), OWARK_VERSION );
-		wp_enqueue_script( 'owark-display', plugins_url( 'assets/display.js', $file ), array(), OWARK_VERSION, true );
+		$root = dirname( __DIR__ );
+		// With the date of the file: a browser does not keep the former one.
+		$version = static fn( $name ) => OWARK_VERSION . '.' . filemtime( "$root/assets/$name" );
+		wp_enqueue_style( 'owark-display', plugins_url( 'assets/display.css', "$root/owark.php" ), array(), $version( 'display.css' ) );
+		wp_enqueue_script( 'owark-display', plugins_url( 'assets/display.js', "$root/owark.php" ), array(), $version( 'display.js' ), true );
 	}
 
 	/**
