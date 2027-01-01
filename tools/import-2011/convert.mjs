@@ -34,6 +34,38 @@ function directoryOf( location ) {
 	return parts.length && ! parts.includes( '..' ) ? join( ROOT, ...parts ) : null;
 }
 
+/** Every dated directory of the archives, as a path from their root. */
+async function datedDirectories( directory = ROOT, found = [] ) {
+	for ( const entry of await readdir( directory, { withFileTypes: true } ) ) {
+		if ( entry.isDirectory() ) {
+			const path = join( directory, entry.name );
+			if ( /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test( entry.name ) ) {
+				found.push( path );
+			} else {
+				await datedDirectories( path, found );
+			}
+		}
+	}
+	return found;
+}
+
+let dated;
+
+/**
+ * Where a copy is. Some are deeper than the table says, the name of the site
+ * missing from its path: taken when one directory only ends that way.
+ */
+async function locate( location ) {
+	const directory = directoryOf( location );
+	if ( ! directory || existsSync( directory ) ) {
+		return { directory };
+	}
+	dated ??= await datedDirectories();
+	const end = directory.slice( ROOT.length );
+	const deeper = dated.filter( ( path ) => path.endsWith( end ) );
+	return deeper.length === 1 ? { directory: deeper[ 0 ], deeper: true } : { directory: null, candidates: deeper.length };
+}
+
 /** The names wget may have given to the page itself, the likeliest first. */
 function names( row ) {
 	const url = new URL( row.url );
@@ -134,15 +166,15 @@ async function convert( row ) {
 	if ( existsSync( target ) ) {
 		return { result: 'already' };
 	}
-	const directory = directoryOf( row.location );
-	if ( ! directory || ! existsSync( directory ) ) {
-		return { result: 'no directory' };
+	const { directory, deeper, candidates } = await locate( row.location );
+	if ( ! directory ) {
+		return { result: 'no directory', ...( candidates && { detail: `${ candidates } directories end like that` } ) };
 	}
 	const main = await mainFile( directory, row );
 	if ( ! main ) {
 		return { result: 'no page' };
 	}
-	const told = { result: DRY ? 'would convert' : 'converted', file: main.name, ...( main.guessed && { guessed: true } ) };
+	const told = { result: DRY ? 'would convert' : 'converted', file: main.name, ...( main.guessed && { guessed: true } ), ...( deeper && { found: directory.slice( ROOT.length + 1 ) } ) };
 	if ( DRY ) {
 		return told;
 	}
@@ -180,7 +212,7 @@ async function convert( row ) {
 		error: null,
 		...( modified && { last_modified: modified } ),
 		conversion,
-		archive_2011: { id: Number( row.id ), location: row.location, file: main.name, wget_status: Number( row.status ), encoding: row.encoding ?? null, guessed: main.guessed },
+		archive_2011: { id: Number( row.id ), location: row.location, file: main.name, wget_status: Number( row.status ), encoding: row.encoding ?? null, guessed: main.guessed, ...( deeper && { found: directory.slice( ROOT.length + 1 ) } ) },
 	} );
 	await writeFile( `${ target }.part`, await archive( { meta, files } ) );
 	await rename( `${ target }.part`, target );
@@ -204,6 +236,6 @@ for ( const [ index, row ] of rows.entries() ) {
 	if ( ! DRY ) {
 		await appendFile( join( OUT, 'report.jsonl' ), `${ JSON.stringify( line ) }\n` );
 	}
-	console.log( `${ index + 1 }/${ rows.length } ${ done.result } ${ row.url }${ done.detail ? `: ${ done.detail }` : '' }${ done.guessed ? ` (guessed: ${ done.file })` : '' }` );
+	console.log( `${ index + 1 }/${ rows.length } ${ done.result } ${ row.url }${ done.detail ? `: ${ done.detail }` : '' }${ done.guessed ? ` (guessed: ${ done.file })` : '' }${ done.found ? ` (found in ${ done.found })` : '' }` );
 }
 console.log( JSON.stringify( counts ) );

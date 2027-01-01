@@ -32,7 +32,10 @@ wp owark import run /path/to/out
 ```
 
 `convert.sh` can be stopped and run again: what is converted stays. It writes
-`out/report.jsonl`, one line for each copy of the table. `run` can be run again
+`out/report.jsonl`, one line for each copy of the table: `converted`,
+`no directory` (not on disk), `no page` (an image or another file, or a page not
+recognised) or `failed`, with why. A directory deeper than the table says is
+taken when only one ends that way. `run` can be run again
 too, also after more links are collected.
 
 To start over one copy, remove its `.tar` from `out` and run `convert.sh` again;

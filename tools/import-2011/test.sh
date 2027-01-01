@@ -15,7 +15,9 @@ docker image inspect owark-capture >/dev/null 2>&1 || docker build -q -t owark-c
 a="$tmp/archives/example.org/wiki/Web_2.0/2011-01-19T20:55:01"
 b="$tmp/archives/www.xml.test//2011-01-20T10:00:00"
 c="$tmp/archives/example.org/doc.pdf/2012-01-01T00:00:00"
-mkdir -p "$a" "$b" "$c" "$tmp/out"
+d="$tmp/archives/lists.test/archives/m/msg1.html/2012-02-01T00:00:00"
+mkdir -p "$a" "$b" "$c" "$d" "$tmp/out"
+printf '<html><head><title>Message</title></head><body>deeper</body></html>' >"$d/msg1.html"
 printf '<html><head><title>Web 2.0</title><link rel="stylesheet" href="s.css%%3F1.css"></head><body><p class="x">caf\351</p><a href="other.html">o</a><script>document.body.id="ran"</script></body></html>' >"$a/Web_2.0.html"
 cp "$a/Web_2.0.html" "$a/Web_2.0.orig"
 touch -d '2009-07-18 04:12' "$a/Web_2.0.orig"
@@ -38,7 +40,8 @@ INSERT INTO wp_owark (url, status, arc_date, arc_location, encoding) VALUES
 ('http://example.org/wiki/Web_2.0', '0', '2011-01-19 20:55:01', 'example.org/wiki/Web_2.0/2011-01-19T20:55:01', 'ISO-8859-1'),
 ('http://www.xml.test/', '8', '2011-01-20 10:00:00', 'www.xml.test//2011-01-20T10:00:00', NULL),
 ('http://example.org/doc.pdf', '0', '2012-01-01 00:00:00', 'example.org/doc.pdf/2012-01-01T00:00:00', NULL),
-('http://gone.test/x', '4', '2012-01-02 00:00:00', 'gone.test/x/2012-01-02T00:00:00', NULL)"
+('http://gone.test/x', '4', '2012-01-02 00:00:00', 'gone.test/x/2012-01-02T00:00:00', NULL),
+('http://lists.test/archives/m/msg1.html', '0', '2012-02-01 00:00:00', 'm/msg1.html/2012-02-01T00:00:00', NULL)"
 wp post create --post_status=publish --post_title=Old --post_content='<a href="http://example.org/wiki/Web_2.0">a</a> <a href="http://www.xml.test/">b</a>' >/dev/null
 wp owark import list >"$tmp/manifest.jsonl"
 "$here/convert.sh" "$tmp/manifest.jsonl" "$tmp/archives" "$tmp/out" --dry-run
