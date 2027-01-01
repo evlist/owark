@@ -73,7 +73,7 @@ class Owark_Import_CLI {
 				WP_CLI::warning( "Not an archive: $path" );
 			}
 		}
-		// The oldest first: the last one stored is the one shown.
+		// The oldest first: without an article of its own, the last one stored is shown.
 		asort( $copies );
 		$counts = array(
 			'stored'              => 0,
@@ -81,11 +81,19 @@ class Owark_Import_CLI {
 			'no article cites it' => 0,
 			'failed'              => 0,
 		);
+		$links  = array();
 		foreach ( array_keys( $copies ) as $path ) {
 			$files  = Owark_Tar::files( file_get_contents( $path ) );
-			$result = $this->take( $files, json_decode( $files['meta.json'], true ), $dry_run, $cited );
+			$result = $this->take( $files, json_decode( $files['meta.json'], true ), $dry_run, $cited, $link_id );
+			if ( $link_id ) {
+				$links[ $link_id ] = true;
+			}
 			++$counts[ $result ];
 			$counts['no article cites it'] += (int) ( ! $cited && 'failed' !== $result );
+		}
+		// Once all the copies of a link are there, each article gets its own.
+		if ( ! $dry_run ) {
+			array_map( array( $this, 'attach' ), array_keys( $links ) );
 		}
 		foreach ( $counts as $label => $number ) {
 			WP_CLI::log( "$label\t$number" );
@@ -100,12 +108,14 @@ class Owark_Import_CLI {
 	 * @param array     $meta    Its metadata.
 	 * @param bool      $dry_run Nothing is written.
 	 * @param bool|null $cited   Set to whether an article cites the address.
+	 * @param int|null  $link_id Set to the link of a copy which is stored.
 	 * @return string What happened, a key of the report.
 	 */
-	private function take( array $files, array $meta, $dry_run, &$cited ) {
+	private function take( array $files, array $meta, $dry_run, &$cited, &$link_id ) {
 		global $wpdb;
-		$cited = false;
-		$url   = Owark_Links::accept( (string) $meta['requested'], '' );
+		$cited   = false;
+		$link_id = 0;
+		$url     = Owark_Links::accept( (string) $meta['requested'], '' );
 		if ( null === $url || ( ! isset( $files['page.html.gz'] ) && ! isset( $files['document.pdf'] ) ) ) {
 			WP_CLI::warning( 'Not an address or not a copy: ' . $meta['requested'] );
 			return 'failed';
@@ -148,20 +158,31 @@ class Owark_Import_CLI {
 			Owark_Captures::record( $target, $meta, $file );
 			$capture = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE file = %s', Owark_Captures::table(), $file ) );
 		}
-		// The articles citing the link have the copy, unless they have a later one.
+		$link_id = (int) $link->id;
+		return $result;
+	}
+
+	/**
+	 * Gives each article citing a link the copy made closest to its publication:
+	 * the most like the page it was citing.
+	 *
+	 * @param int $link_id Link.
+	 */
+	private function attach( $link_id ) {
+		global $wpdb;
 		$wpdb->query(
 			$wpdb->prepare(
-				'UPDATE %i t LEFT JOIN %i c ON c.id = t.capture_id AND c.file <> %s SET t.state = %s, t.capture_id = %d, t.attempts = 0, t.next_try = NULL
-					WHERE t.link_id = %d AND (c.id IS NULL OR c.captured <= %s)',
+				'UPDATE %i t INNER JOIN %i p ON p.ID = t.post_id SET t.state = %s, t.attempts = 0, t.next_try = NULL,
+					t.capture_id = (SELECT c.id FROM %i c WHERE c.link_id = t.link_id AND c.file <> %s
+						ORDER BY ABS(TIMESTAMPDIFF(SECOND, c.captured, p.post_date_gmt)), c.captured LIMIT 1)
+					WHERE t.link_id = %d',
 				Owark_Queue::targets_table(),
+				$wpdb->posts,
+				Owark_Queue::STATE_ARCHIVED,
 				Owark_Captures::table(),
 				'',
-				Owark_Queue::STATE_ARCHIVED,
-				$capture,
-				$link->id,
-				$captured
+				$link_id
 			)
 		);
-		return $result;
 	}
 }

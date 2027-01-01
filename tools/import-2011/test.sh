@@ -17,7 +17,9 @@ b="$tmp/archives/www.xml.test//2011-01-20T10:00:00"
 c="$tmp/archives/example.org/doc.pdf/2012-01-01T00:00:00"
 d="$tmp/archives/lists.test/archives/m/msg1.html/2012-02-01T00:00:00"
 e="$tmp/archives/lists.test/Caf%25E9/2012-03-01T00:00:00"
-mkdir -p "$a" "$b" "$c" "$d" "$e" "$tmp/out"
+f="$tmp/archives/example.org/wiki/Web_2.0/2013-06-01T00:00:00"
+mkdir -p "$a" "$b" "$c" "$d" "$e" "$f" "$tmp/out"
+printf '<html><head><title>Web 2.0, later</title></head><body>later</body></html>' >"$f/Web_2.0.html"
 # Names in Latin-1, beside an index.html which is not the page.
 name=$(printf 'Caf\351')
 printf '<html><head><title>Caf\351</title><link rel="stylesheet" href="%s.css"></head><body><p class="x">accent</p></body></html>' "$name" >"$e/$name.html"
@@ -48,8 +50,10 @@ INSERT INTO wp_owark (url, status, arc_date, arc_location, encoding) VALUES
 ('http://example.org/doc.pdf', '0', '2012-01-01 00:00:00', 'example.org/doc.pdf/2012-01-01T00:00:00', NULL),
 ('http://gone.test/x', '4', '2012-01-02 00:00:00', 'gone.test/x/2012-01-02T00:00:00', NULL),
 ('http://lists.test/archives/m/msg1.html', '0', '2012-02-01 00:00:00', 'm/msg1.html/2012-02-01T00:00:00', NULL),
-('http://lists.test/Caf%E9', '0', '2012-03-01 00:00:00', 'lists.test/Caf%25E9/2012-03-01T00:00:00', 'ISO-8859-1')"
-wp post create --post_status=publish --post_title=Old --post_content='<a href="http://example.org/wiki/Web_2.0">a</a> <a href="http://www.xml.test/">b</a>' >/dev/null
+('http://lists.test/Caf%E9', '0', '2012-03-01 00:00:00', 'lists.test/Caf%25E9/2012-03-01T00:00:00', 'ISO-8859-1'),
+('http://example.org/wiki/Web_2.0', '0', '2013-06-01 00:00:00', 'example.org/wiki/Web_2.0/2013-06-01T00:00:00', NULL)"
+wp post create --post_status=publish --post_title=Old --post_date='2004-01-18 22:00:00' --post_content='<a href="http://example.org/wiki/Web_2.0">a</a> <a href="http://www.xml.test/">b</a>' >/dev/null
+wp post create --post_status=publish --post_title=Later --post_date='2013-05-20 10:00:00' --post_content='<a href="http://example.org/wiki/Web_2.0">a</a>' >/dev/null
 wp owark import list >"$tmp/manifest.jsonl"
 "$here/convert.sh" "$tmp/manifest.jsonl" "$tmp/archives" "$tmp/out" --dry-run
 "$here/convert.sh" "$tmp/manifest.jsonl" "$tmp/archives" "$tmp/out"

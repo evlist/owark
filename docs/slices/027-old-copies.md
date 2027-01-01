@@ -58,7 +58,9 @@ versions. The headers of the answer were not saved.
 - The old files and table are never changed.
 - The scripts of the old pages run during the conversion, without network; none
   stays in the copy.
-- The articles citing the address get the copy, as if it had been captured.
+- Each article citing the address gets, as if it had been captured, the copy made
+  closest to its publication: the old table names no article, and this one is the
+  most like the page cited.
 - Every row of the table is tried, whatever wget returned: a missing image made
   it fail. The page is found by its name; only a row wget was happy with may take
   the largest page of the directory, and the report says so.
@@ -67,9 +69,9 @@ versions. The headers of the answer were not saved.
 
 ## Which copy is shown
 
-**Decided:** capturing stays off on that site, so there is nothing newer than the
-old copies, and the rule of display does not change. *Proposed:* several old
-copies of a link are stored from the oldest to the latest, which is then shown.
+**Decided:** that of the article, chosen as above. Capturing stays off on that
+site. Elsewhere the latest copy of the link is shown; the others are in the
+archives page.
 
 ## Checks
 
