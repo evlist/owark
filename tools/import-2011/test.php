@@ -20,7 +20,7 @@ $check    = function ( $what, $expected, $actual ) use ( &$failures ) {
 	echo "FAIL $what\n  expected: ", wp_json_encode( $expected ), "\n  actual:   ", wp_json_encode( $actual ), "\n";
 };
 $copies = $wpdb->get_results( "SELECT c.*, l.url FROM {$wpdb->prefix}owark_captures c JOIN {$wpdb->prefix}owark_links l ON l.id = c.link_id ORDER BY c.captured" );
-$check( 'one copy each, with the date and address of then', array( array( 'http://example.org/wiki/Web_2.0', '2011-01-19 20:55:01', 'ok' ), array( 'http://www.xml.test/', '2011-01-20 10:00:00', 'ok' ), array( 'http://example.org/doc.pdf', '2012-01-01 00:00:00', 'ok' ), array( 'http://lists.test/archives/m/msg1.html', '2012-02-01 00:00:00', 'ok' ) ), array_map( fn( $c ) => array( $c->url, $c->captured, $c->outcome ), $copies ) );
+$check( 'one copy each, with the date and address of then', array( array( 'http://example.org/wiki/Web_2.0', '2011-01-19 20:55:01', 'ok' ), array( 'http://www.xml.test/', '2011-01-20 10:00:00', 'ok' ), array( 'http://example.org/doc.pdf', '2012-01-01 00:00:00', 'ok' ), array( 'http://lists.test/archives/m/msg1.html', '2012-02-01 00:00:00', 'ok' ), array( 'http://lists.test/Caf%E9', '2012-03-01 00:00:00', 'ok' ) ), array_map( fn( $c ) => array( $c->url, $c->captured, $c->outcome ), $copies ) );
 $page = Owark_Storage::read( $copies[0]->file );
 $check( 'the page, not the other index.html, with its accents and style', array( true, true, 'Web 2.0' ), array( str_contains( $page, 'café' ), (bool) preg_match( '/rgb\(1, ?2, ?3\)|#010203/', $page ), $copies[0]->title ) );
 $check( 'no file: address, no script', array( false, false, true ), array( str_contains( $page . $copies[0]->meta . $copies[0]->final_url, 'file:' ), str_contains( $page, '<script>document' ), str_contains( $page, 'url: http://example.org/wiki/Web_2.0' ) ) );
@@ -31,7 +31,9 @@ $check( 'named with that date', true, str_ends_with( $copies[0]->file, '/2011011
 $check( 'with a thumbnail', true, null !== Owark_Storage::thumbnail_address( $copies[0]->file ) );
 $check( 'the PDF as it was', '%PDF-1.4 made up', Owark_Storage::document( $copies[2]->file ) );
 $check( 'found deeper than the table says', array( 'Message', 'lists.test/archives/m/msg1.html/2012-02-01T00:00:00' ), array( $copies[3]->title, json_decode( $copies[3]->meta, true )['archive_2011']['found'] ?? '' ) );
+$latin = Owark_Storage::read( $copies[4]->file );
+$check( 'a name in Latin-1, and the style beside it', array( 'Café', true, 'Café.html', false ), array( $copies[4]->title, (bool) preg_match( '/rgb\(4, ?5, ?6\)|#040506/', $latin ), json_decode( $copies[4]->meta, true )['archive_2011']['file'], str_contains( $latin, 'file:' ) ) );
 $check( 'the articles have them', array( 'archived', 'archived' ), $wpdb->get_col( "SELECT state FROM {$wpdb->prefix}owark_targets ORDER BY link_id" ) );
-$check( 'the old table is as it was', 5, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}owark" ) );
+$check( 'the old table is as it was', 6, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}owark" ) );
 echo $failures ? "$failures failures\n" : "all passed\n";
 exit( $failures ? 1 : 0 );

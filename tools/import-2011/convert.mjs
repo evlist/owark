@@ -6,7 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { appendFile, cp, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -27,6 +27,25 @@ const decoded = ( text ) => {
 		return text;
 	}
 };
+
+/**
+ * The files of a copy: name => { path, size, utf8 }. wget wrote some names in
+ * Latin-1: they are read as such, and the path keeps the bytes of the disk.
+ */
+async function filesOf( directory ) {
+	const files = new Map();
+	for ( const entry of await readdir( directory, { withFileTypes: true, encoding: 'buffer' } ) ) {
+		if ( entry.isFile() ) {
+			const utf8 = Buffer.from( entry.name.toString() ).equals( entry.name );
+			const path = Buffer.concat( [ Buffer.from( `${ directory }/` ), entry.name ] );
+			files.set( entry.name.toString( utf8 ? 'utf8' : 'latin1' ), { path, utf8, size: ( await stat( path ) ).size } );
+		}
+	}
+	return files;
+}
+
+/** An address escaped in Latin-1, as old sites did. */
+const latin1 = ( text ) => text.replace( /%([0-9a-f]{2})/gi, ( whole, code ) => String.fromCharCode( parseInt( code, 16 ) ) );
 
 /** The directory of a copy, never outside of the archives. */
 function directoryOf( location ) {
@@ -77,7 +96,7 @@ function names( row ) {
 		bases.push( parts[ parts.length - 2 ] );
 	}
 	const all = [];
-	for ( const base of bases.flatMap( ( b ) => [ b, decoded( b ) ] ) ) {
+	for ( const base of bases.flatMap( ( b ) => [ b, decoded( b ), latin1( b ) ] ) ) {
 		all.push( ...( /\.html?$/i.test( base ) ? [ base ] : [ `${ base }.html`, `${ base }.htm`, base ] ) );
 	}
 	return [ ...new Set( all ) ].filter( ( name ) => ! name.includes( '/' ) );
@@ -102,24 +121,18 @@ async function kindOf( path ) {
 }
 
 /** The page of a copy among its files. */
-async function mainFile( directory, row ) {
-	const files = new Map();
-	for ( const entry of await readdir( directory, { withFileTypes: true } ) ) {
-		if ( entry.isFile() ) {
-			files.set( entry.name, ( await stat( join( directory, entry.name ) ) ).size );
-		}
-	}
+async function mainFile( files, row ) {
 	for ( const name of names( row ) ) {
-		const kind = files.has( name ) && await kindOf( join( directory, name ) );
+		const kind = files.has( name ) && await kindOf( files.get( name ).path );
 		if ( kind ) {
 			return { name, kind, guessed: false };
 		}
 	}
 	// Only when wget said all was well is the largest page taken for it.
 	if ( String( row.status ) === '0' ) {
-		const pages = [ ...files.keys() ].filter( ( name ) => /\.html?$/i.test( name ) ).sort( ( a, b ) => files.get( b ) - files.get( a ) );
+		const pages = [ ...files.keys() ].filter( ( name ) => /\.html?$/i.test( name ) ).sort( ( a, b ) => files.get( b ).size - files.get( a ).size );
 		for ( const name of pages ) {
-			if ( await kindOf( join( directory, name ) ) === 'html' ) {
+			if ( await kindOf( files.get( name ).path ) === 'html' ) {
 				return { name, kind: 'html', guessed: true };
 			}
 		}
@@ -128,11 +141,11 @@ async function mainFile( directory, row ) {
 }
 
 /** When the server said the page had changed: wget gives that date to the file it kept. */
-async function lastModified( directory, name, date ) {
+async function lastModified( files, name, date ) {
 	const stem = name.replace( /\.html?$/i, '' );
 	for ( const original of [ `${ stem }.orig`, `${ stem }orig`, `${ name }.orig` ] ) {
-		if ( existsSync( join( directory, original ) ) ) {
-			const { mtime } = await stat( join( directory, original ) );
+		if ( files.has( original ) ) {
+			const { mtime } = await stat( files.get( original ).path );
 			return Math.abs( mtime - new Date( date ) ) > 3_600_000 ? mtime.toISOString() : null;
 		}
 	}
@@ -149,15 +162,24 @@ function restore( html, directory, file, row ) {
 		.replace( new RegExp( `${ base.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ) }([^"'\\s<>)]*)`, 'g' ), ( whole, rest ) => new URL( rest, row.url ).href );
 }
 
-/** Where to capture from: the directory itself, or a copy where the encoding is said. */
-async function prepared( directory, name, row ) {
+/**
+ * Where to capture from: the directory itself, or a copy of its files where the
+ * names are in UTF-8 and the encoding of the page is said.
+ */
+async function prepared( directory, files, name, row ) {
 	const encoding = /^[A-Za-z0-9._-]+$/.test( row.encoding ?? '' ) ? row.encoding : null;
-	if ( ! encoding || /charset\s*=/i.test( await head( join( directory, name ) ) ) ) {
+	const untold = encoding && ! /charset\s*=/i.test( await head( files.get( name ).path ) );
+	if ( ! untold && [ ...files.values() ].every( ( file ) => file.utf8 ) ) {
 		return directory;
 	}
 	const work = join( WORK, String( row.id ) );
-	await cp( directory, work, { recursive: true } );
-	await writeFile( join( work, name ), Buffer.concat( [ Buffer.from( `<meta charset="${ encoding }">` ), await readFile( join( directory, name ) ) ] ) );
+	await mkdir( work, { recursive: true } );
+	for ( const [ file, { path } ] of files ) {
+		await copyFile( path, join( work, file ) );
+	}
+	if ( untold ) {
+		await writeFile( join( work, name ), Buffer.concat( [ Buffer.from( `<meta charset="${ encoding }">` ), await readFile( files.get( name ).path ) ] ) );
+	}
 	return work;
 }
 
@@ -170,7 +192,8 @@ async function convert( row ) {
 	if ( ! directory ) {
 		return { result: 'no directory', ...( candidates && { detail: `${ candidates } directories end like that` } ) };
 	}
-	const main = await mainFile( directory, row );
+	const found = await filesOf( directory );
+	const main = await mainFile( found, row );
 	if ( ! main ) {
 		return { result: 'no page' };
 	}
@@ -181,10 +204,10 @@ async function convert( row ) {
 	let meta = { title: '', versions: {} };
 	let files;
 	if ( main.kind === 'pdf' ) {
-		files = { 'document.pdf': await readFile( join( directory, main.name ) ) };
+		files = { 'document.pdf': await readFile( found.get( main.name ).path ) };
 		meta.files = { 'document.pdf': describe( files[ 'document.pdf' ] ) };
 	} else {
-		const from = await prepared( directory, main.name, row );
+		const from = await prepared( directory, found, main.name, row );
 		try {
 			const done = await capture( pathToFileURL( join( from, main.name ) ).href, { fileRoot: from, gzip: true, thumbnail: true, timeout: 60_000 } );
 			if ( done.meta.error ) {
@@ -198,7 +221,7 @@ async function convert( row ) {
 			await rm( join( WORK, String( row.id ) ), { recursive: true, force: true } );
 		}
 	}
-	const modified = await lastModified( directory, main.name, row.date );
+	const modified = await lastModified( found, main.name, row.date );
 	const conversion = { date: new Date().toISOString(), versions: meta.versions };
 	Object.assign( meta, {
 		requested: row.url,
