@@ -37,6 +37,7 @@ A slice is documented here before it is coded.
 | [026](026-reports.md) | The reports of the readers | 011 | written, not coded |
 | [027](027-old-copies.md) | Taking in the copies of the 2011 plugin | 001, 009, 011, 017 | proposed |
 | [028](028-web-archive.md) | The copies of the Web Archive | 011, 022, 024 (judging a copy: 015) | written, not coded |
+| [029](029-doubtful-certificates.md) | Pages whose certificate cannot be verified | 003, 009, 010, 011 | written, not coded |
 
 **Decided** (2026-12-28): the conversion comes after the isolated deployment, so that it runs in a secured environment. It does not complicate the container: it is an external script that uses the same mechanisms as the WordPress plugin will.
 
