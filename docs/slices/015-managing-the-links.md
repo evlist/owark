@@ -30,22 +30,15 @@ That is where a bad copy shows, by its image.
 
 Today: "Mark as broken" and "Mark as OK", which judge the address.
 
-- **Decided:** "Mark all links of this site as broken", for a domain which was
-  sold or is gone. The site is the name of the host without "www.", as in the
-  Archives page.
-- **Proposed:** a page first lists the links and their articles, each can be left
-  out; then each takes the decision "broken", undone as today ("Let the checker
-  decide", also grouped).
-- **Proposed:** "Mark as broken" and "Mark as OK" as grouped actions too.
-- **Proposed:** WP-CLI, with `--dry-run`, which can be run twice.
+- **Decided:** "Mark as broken" and "Mark as OK" as grouped actions. A domain which
+  was sold or is gone: search its name, select the lines, apply.
+- **Decided:** no action of its own for a whole site.
+- **Proposed:** "Let the checker decide" grouped too.
+- **Proposed:** the number of lines a page shows can be chosen, as in the Archives
+  page: fifty today, and a grouped action takes those of one page only.
 
-**Open:**
-
-- The links of that site collected later: marked too (the site is remembered), or
-  only those there now?
-- Subdomains of the site: with it or not?
-- The state of the copy in the link checker, with its action, or a link to the
-  Archives page.
+**Open:** the state of the copy in the link checker, with its action, or a link to
+the Archives page.
 
 ## Also
 
@@ -53,5 +46,5 @@ Today: "Mark as broken" and "Mark as OK", which judge the address.
 
 ## Checks
 
-One copy unusable and another taking its place; all unusable; a whole site marked
-then given back; nothing of another site touched; capabilities and nonces.
+One copy unusable and another taking its place; all unusable; several links marked
+then given back; those not chosen untouched; capabilities and nonces.
