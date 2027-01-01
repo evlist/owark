@@ -265,81 +265,171 @@ class Owark_Checks {
 	}
 
 	/**
-	 * How many links are in each state.
+	 * Columns of the page which may be sorted, and their name in the query.
+	 */
+	const ORDERS = array(
+		'link'    => 'url',
+		'site'    => 'site',
+		'article' => 'article_date',
+		'state'   => 'check_state',
+		'http'    => 'check_status',
+		'since'   => 'check_since',
+		'checked' => 'checked',
+		'next'    => 'check_next',
+	);
+
+	/**
+	 * The links asked, as a prepared query of their rows.
 	 *
+	 * @param array $filters With 'state' (a state, DECIDED, 'never', or empty for
+	 *                       all), 'site', 'check' and 'search', empty for all.
+	 * @return string
+	 */
+	private static function asked( array $filters ) {
+		global $wpdb;
+		$state  = (string) ( $filters['state'] ?? '' );
+		$site   = (string) ( $filters['site'] ?? '' );
+		$check  = (string) ( $filters['check'] ?? '' );
+		$search = (string) ( $filters['search'] ?? '' );
+		$status = str_starts_with( $check, 'http:' ) ? (int) substr( $check, 5 ) : 0;
+		$like   = '%' . $wpdb->esc_like( $search ) . '%';
+		return $wpdb->prepare(
+			'SELECT l.*, (SELECT MAX(p.post_date) FROM %i a INNER JOIN %i p ON p.ID = a.object_id WHERE a.link_id = l.id AND a.object_type = %s) AS article_date
+			FROM %i l WHERE EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id)
+				AND (%s = %s OR (%s = %s AND l.decision <> %s) OR (%s <> %s AND l.check_state = IF(%s = %s, %s, %s)))
+				AND (%s = %s OR l.site = %s)
+				AND (%s <> %s OR l.check_url <> %s)
+				AND (%s <> %s OR (l.check_url REGEXP %s AND l.url NOT REGEXP %s))
+				AND (%s <> %s OR (l.decision = %s AND l.check_state IN (%s, %s)) OR (l.decision = %s AND l.check_state IN (%s, %s)))
+				AND (%s <> %s OR l.no_copy = 1)
+				AND (%s <> %s OR NOT EXISTS (SELECT 1 FROM %i k WHERE k.link_id = l.id AND k.file <> %s))
+				AND (%d = 0 OR l.check_status = %d)
+				AND (%s = %s OR l.url LIKE %s OR EXISTS (
+					SELECT 1 FROM %i a2 INNER JOIN %i p2 ON p2.ID = a2.object_id WHERE a2.link_id = l.id AND a2.object_type = %s AND p2.post_title LIKE %s))',
+			Owark_Queue::citations_table(),
+			$wpdb->posts,
+			Owark_Queue::TYPE_POST,
+			Owark_Queue::links_table(),
+			Owark_Queue::citations_table(),
+			$state,
+			'',
+			$state,
+			self::DECIDED,
+			'',
+			$state,
+			self::DECIDED,
+			$state,
+			'never',
+			'',
+			$state,
+			$site,
+			'',
+			$site,
+			$check,
+			'moved',
+			'',
+			$check,
+			'home',
+			Owark_Links::HOME,
+			Owark_Links::HOME,
+			$check,
+			'disagrees',
+			'ok',
+			self::BROKEN,
+			self::FAILING,
+			'broken',
+			self::ANSWERS,
+			self::RETURNED,
+			$check,
+			'unusable',
+			$check,
+			'nocopy',
+			Owark_Captures::table(),
+			'',
+			$status,
+			$status,
+			$search,
+			'',
+			$like,
+			Owark_Queue::citations_table(),
+			$wpdb->posts,
+			Owark_Queue::TYPE_POST,
+			$like
+		);
+	}
+
+	/**
+	 * How many links there are in each state, whatever the state asked.
+	 *
+	 * @param array $filters See asked().
 	 * @return array State => number.
 	 */
-	public static function states() {
+	public static function states( array $filters = array() ) {
 		global $wpdb;
-		$rows   = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT l.check_state AS state, COUNT(*) AS number FROM %i l WHERE EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id) GROUP BY l.check_state',
-				Owark_Queue::links_table(),
-				Owark_Queue::citations_table()
-			)
+		$filters['state'] = '';
+		// The links are prepared already: their percent signs must not be read again.
+		$rows = $wpdb->get_results(
+			str_replace( 'owark_asked', self::asked( $filters ), 'SELECT check_state AS state, COUNT(*) AS number FROM (owark_asked) AS x GROUP BY check_state' )
 		);
-		$states = array_map( 'intval', wp_list_pluck( $rows, 'number', 'state' ) );
-		return $states;
+		return array_map( 'intval', wp_list_pluck( $rows, 'number', 'state' ) );
 	}
 
 	/**
 	 * How many links an administrator decided about.
 	 *
+	 * @param array $filters See asked().
 	 * @return int
 	 */
-	public static function decided() {
-		global $wpdb;
-		return (int) $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT COUNT(*) FROM %i l WHERE l.decision <> '' AND EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id)",
-				Owark_Queue::links_table(),
-				Owark_Queue::citations_table()
-			)
-		);
+	public static function decided( array $filters = array() ) {
+		$filters['state'] = self::DECIDED;
+		return self::lines( $filters, '', false, 0, 0 )['total'];
 	}
 
 	/**
-	 * The lines of the page of the checker: what changed last first.
+	 * One page of the checker.
 	 *
-	 * @param string|null $state  One state, '' for never checked, 'decided', null for all.
-	 * @param string      $search Part of an address.
-	 * @param int         $limit  How many.
-	 * @param int         $offset From.
+	 * @param array  $filters See asked().
+	 * @param string $orderby Key of ORDERS, else what changed last first.
+	 * @param bool   $down    Descending.
+	 * @param int    $limit   How many.
+	 * @param int    $offset  From.
 	 * @return array With 'rows' and 'total'.
 	 */
-	public static function lines( $state, $search, $limit, $offset ) {
+	public static function lines( array $filters, $orderby, $down, $limit, $offset ) {
 		global $wpdb;
-		$all   = null === $state ? 1 : 0;
-		$like  = '%' . $wpdb->esc_like( $search ) . '%';
-		$total = (int) $wpdb->get_var(
-			$wpdb->prepare(
-				'SELECT COUNT(*) FROM %i l WHERE EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id) AND (%d = 1 OR l.check_state = %s OR (%d = 1 AND LENGTH(l.decision) > 0)) AND l.url LIKE %s',
-				Owark_Queue::links_table(),
-				Owark_Queue::citations_table(),
-				$all,
-				(string) $state,
-				self::DECIDED === $state ? 1 : 0,
-				$like
-			)
-		);
-		$rows  = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT l.* FROM %i l WHERE EXISTS (SELECT 1 FROM %i c WHERE c.link_id = l.id) AND (%d = 1 OR l.check_state = %s OR (%d = 1 AND LENGTH(l.decision) > 0)) AND l.url LIKE %s
-					ORDER BY l.check_since DESC, l.id DESC LIMIT %d OFFSET %d',
-				Owark_Queue::links_table(),
-				Owark_Queue::citations_table(),
-				$all,
-				(string) $state,
-				self::DECIDED === $state ? 1 : 0,
-				$like,
-				$limit,
-				$offset
+		$asked  = self::asked( $filters );
+		$column = self::ORDERS[ $orderby ] ?? 'check_since';
+		$down   = isset( self::ORDERS[ $orderby ] ) ? (int) $down : 1;
+		$total  = (int) $wpdb->get_var( str_replace( 'owark_asked', $asked, 'SELECT COUNT(*) FROM (owark_asked) AS x' ) );
+		$rows   = $wpdb->get_results(
+			str_replace(
+				'owark_asked',
+				$asked,
+				$wpdb->prepare(
+					'SELECT * FROM (owark_asked) AS x ORDER BY IF(%d = 1, NULL, %i) ASC, IF(%d = 1, %i, NULL) DESC, id DESC LIMIT %d OFFSET %d',
+					$down,
+					$column,
+					$down,
+					$column,
+					$limit,
+					$offset
+				)
 			)
 		);
 		return array(
 			'rows'  => $rows,
 			'total' => $total,
 		);
+	}
+
+	/**
+	 * The HTTP statuses met.
+	 *
+	 * @return int[]
+	 */
+	public static function statuses() {
+		global $wpdb;
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT check_status FROM %i WHERE check_status <> 0 ORDER BY check_status', Owark_Queue::links_table() ) ) );
 	}
 
 	/**

@@ -188,7 +188,7 @@ $check( 'a copy declared unusable is refused and not led to', array( null, true 
 Owark_Checks::decide( $link( $dead )->id, 'ok' );
 $check( 'a decision wins, and the link is still checked', array( false, true ), array( Owark_Checks::is_broken( $link( $dead ) ), in_array( $dead, array_column( Owark_Checks::due( 100 ), 'url' ), true ) ) );
 Owark_Checks::record( $link( $dead ), array( 'kind' => 'gone', 'status' => 404, 'error' => 'HTTP 404', 'new_url' => '' ) );
-$check( 'and stays when the checker disagrees', array( 'ok', false, 1 ), array( $link( $dead )->decision, Owark_Checks::is_broken( $link( $dead ) ), Owark_Checks::lines( 'decided', '', 10, 0 )['total'] ) );
+$check( 'and stays when the checker disagrees', array( 'ok', false, 1 ), array( $link( $dead )->decision, Owark_Checks::is_broken( $link( $dead ) ), Owark_Checks::lines( array( 'state' => 'decided' ), '', false, 10, 0 )['total'] ) );
 $wpdb->update( $wpdb->prefix . 'owark_links', array( 'decision' => '', 'check_state' => 'aside' ), array( 'url' => $fine ) );
 Owark_Queue::install();
 $check( 'what was set aside is decided OK', array( 'ok', '' ), array( $link( $fine )->decision, $link( $fine )->check_state ) );
@@ -208,6 +208,31 @@ wp_set_current_user( 0 );
 ob_start();
 Owark_Checks_Page::render();
 $check( 'shows nothing to others', '', ob_get_clean() );
+
+// Sorting, filters and grouped actions.
+$found = fn( $filters, $by = 'link', $down = false ) => array_column( array_map( 'get_object_vars', Owark_Checks::lines( $filters, $by, $down, 50, 0 )['rows'] ), 'url' );
+$all   = $found( array() );
+$sorted = $all;
+sort( $sorted );
+$check( 'sorted by address, and the other way', array( $sorted, array_reverse( $sorted ) ), array( $all, $found( array(), 'link', true ) ) );
+foreach ( array_keys( Owark_Checks::ORDERS ) as $column ) {
+	Owark_Checks::lines( array(), $column, true, 5, 0 );
+	if ( $wpdb->last_error ) {
+		$check( "sorts by $column", '', $wpdb->last_error );
+	}
+}
+$check( 'filtered by site, and by what is searched', array( $all, array(), array( 'http://web/nowhere' ) ), array( $found( array( 'site' => 'web' ) ), $found( array( 'site' => 'elsewhere.test' ) ), $found( array( 'search' => '/nowhere' ) ) ) );
+$citing = (string) get_the_title( Owark_Checks::articles( Owark_Checks::find( 'http://web/nowhere' )->id )[0] );
+$check( 'and by the title of an article', true, in_array( 'http://web/nowhere', $found( array( 'search' => $citing ) ), true ) );
+foreach ( array( 'moved', 'home', 'disagrees', 'nocopy', 'unusable', 'http:404' ) as $which ) {
+	$found( array( 'check' => $which ) );
+	$check( "filter $which runs", '', $wpdb->last_error );
+}
+$check( 'the counts follow the filters', array( 0, count( $all ) ), array( array_sum( Owark_Checks::states( array( 'site' => 'elsewhere.test' ) ) ), array_sum( Owark_Checks::states( array( 'site' => 'web' ) ) ) ) );
+$two = array_slice( array_column( array_map( 'get_object_vars', Owark_Checks::lines( array(), 'link', false, 2, 0 )['rows'] ), 'id' ), 0, 2 );
+$check( 'marks several links broken', array( 2, 2 ), array( Owark_Checks_Page::apply( 'broken', $two ), count( $found( array( 'state' => 'decided' ) ) ) - count( array_diff( $found( array( 'state' => 'decided' ) ), array_slice( $all, 0, 2 ) ) ) ) );
+$check( 'and gives them back to the checker', array( 2, array( '', '' ) ), array( Owark_Checks_Page::apply( 'auto', $two ), array( Owark_Checks::get( $two[0] )->decision, Owark_Checks::get( $two[1] )->decision ) ) );
+$check( 'nothing else is an action', 0, Owark_Checks_Page::apply( 'erase', $two ) );
 
 // The task.
 update_option( 'owark_settings', array_merge( Owark_Settings::get(), array( 'check' => true ) ) );

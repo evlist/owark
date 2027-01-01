@@ -5,7 +5,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 015: judging the copies, managing the links
 
-State: written on 2027-01-01, not coded.
+State: the link checker part coded on 2027-01-01, tests pass; not tried on a
+server. The Archives part is not coded.
 
 Depends on: 011 (unusable copies), 014 (the Archives page), 022 (the link checker),
 029 (erasing one copy).
@@ -36,6 +37,11 @@ Today: "Mark as broken" and "Mark as OK", which judge the address.
 - **Proposed:** "Let the checker decide" grouped too.
 - **Proposed:** the number of lines a page shows can be chosen, as in the Archives
   page: fifty today, and a grouped action takes those of one page only.
+
+**Decided:** the page is aligned with the Archives page: the image of the latest
+copy, columns which sort (site and HTTP status added), filters (site; redirected,
+sent to a home page, checker in disagreement, without copy, copy unusable, HTTP
+status), search by address or title of an article.
 
 **Open:** the state of the copy in the link checker, with its action, or a link to
 the Archives page.

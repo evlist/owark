@@ -27,9 +27,10 @@
 	<rule ref="WordPress.WP.CronInterval">
 		<exclude-pattern>*/class-owark-runner.php</exclude-pattern>
 	</rule>
-	<!-- The table wraps a query already prepared inside others: it cannot be prepared twice. -->
+	<!-- The tables wrap a query already prepared inside others: it cannot be prepared twice. -->
 	<rule ref="WordPress.DB.PreparedSQL.NotPrepared">
 		<exclude-pattern>*/class-owark-listing.php</exclude-pattern>
+		<exclude-pattern>*/class-owark-checks.php</exclude-pattern>
 	</rule>
 	<rule ref="WordPress.WP.I18n">
 		<properties>

@@ -15,14 +15,15 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Checks_Table extends WP_List_Table {
 
-	const PER_PAGE = 50;
+	const PER_PAGE = 'owark_links_per_page';
+	const MOST     = 200;
 
 	/**
-	 * The state shown: null for all, 'never' written for the empty one.
+	 * What is asked in the address of the page.
 	 *
-	 * @var string|null
+	 * @var array
 	 */
-	private $state = null;
+	private $filters;
 
 	/**
 	 * Reads what is asked.
@@ -35,8 +36,12 @@ class Owark_Checks_Table extends WP_List_Table {
 				'ajax'     => false,
 			)
 		);
-		$asked       = filter_input( INPUT_GET, 'state' );
-		$this->state = null === $asked || '' === $asked ? null : ( 'never' === $asked ? '' : (string) $asked );
+		$this->filters = array(
+			'state'  => (string) filter_input( INPUT_GET, 'state' ),
+			'site'   => (string) filter_input( INPUT_GET, 'site' ),
+			'check'  => (string) filter_input( INPUT_GET, 'check' ),
+			'search' => trim( (string) filter_input( INPUT_GET, 's' ) ),
+		);
 	}
 
 	/**
@@ -47,13 +52,29 @@ class Owark_Checks_Table extends WP_List_Table {
 	public function get_columns() {
 		return array(
 			'cb'      => '<input type="checkbox">',
+			'preview' => __( 'Preview', 'owark' ),
 			'link'    => __( 'Link', 'owark' ),
+			'site'    => __( 'Site', 'owark' ),
 			'article' => __( 'Articles', 'owark' ),
 			'state'   => __( 'State', 'owark' ),
+			'http'    => __( 'HTTP', 'owark' ),
 			'since'   => __( 'Since', 'owark' ),
 			'checked' => __( 'Checked', 'owark' ),
 			'next'    => __( 'Next check', 'owark' ),
 		);
+	}
+
+	/**
+	 * Which columns sort.
+	 *
+	 * @return array
+	 */
+	protected function get_sortable_columns() {
+		$columns = array();
+		foreach ( array_keys( Owark_Checks::ORDERS ) as $column ) {
+			$columns[ $column ] = array( $column, in_array( $column, array( 'article', 'since', 'checked' ), true ) );
+		}
+		return $columns;
 	}
 
 	/**
@@ -62,59 +83,101 @@ class Owark_Checks_Table extends WP_List_Table {
 	 * @return array
 	 */
 	protected function get_bulk_actions() {
-		return array( 'check' => __( 'Check now', 'owark' ) );
+		return array(
+			'check'  => __( 'Check now', 'owark' ),
+			'ok'     => __( 'Mark as OK', 'owark' ),
+			'broken' => __( 'Mark as broken', 'owark' ),
+			'auto'   => __( 'Let the checker decide', 'owark' ),
+		);
 	}
 
 	/**
 	 * Reads the lines of the page asked.
 	 */
 	public function prepare_items() {
-		$lines = Owark_Checks::lines( $this->state, trim( (string) filter_input( INPUT_GET, 's' ) ), self::PER_PAGE, ( $this->get_pagenum() - 1 ) * self::PER_PAGE );
+		$per_page = min( self::MOST, $this->get_items_per_page( self::PER_PAGE, 50 ) );
+		$lines    = Owark_Checks::lines(
+			$this->filters,
+			(string) filter_input( INPUT_GET, 'orderby' ),
+			'desc' === filter_input( INPUT_GET, 'order' ),
+			$per_page,
+			( $this->get_pagenum() - 1 ) * $per_page
+		);
 		$this->set_pagination_args(
 			array(
 				'total_items' => $lines['total'],
-				'per_page'    => self::PER_PAGE,
+				'per_page'    => $per_page,
 			)
 		);
-		$this->_column_headers = array( $this->get_columns(), array(), array(), 'link' );
+		$this->_column_headers = array( $this->get_columns(), array(), $this->get_sortable_columns(), 'link' );
 		$this->items           = $lines['rows'];
 	}
 
 	/**
-	 * The states, as links.
+	 * The states, as links, which keep the other filters.
 	 *
 	 * @return array
 	 */
 	protected function get_views() {
-		$states                         = Owark_Checks::states();
-		$base                           = Owark_Menu::address( Owark_Checks_Page::PAGE );
-		$views                          = array(
-			'all' => sprintf(
-				'<a href="%1$s"%2$s>%3$s <span class="count">(%4$d)</span></a>',
-				esc_url( $base ),
-				null === $this->state ? ' class="current"' : '',
-				esc_html__( 'All', 'owark' ),
-				array_sum( $states )
-			),
-		);
-		$views[ Owark_Checks::DECIDED ] = sprintf(
-			'<a href="%1$s"%2$s>%3$s <span class="count">(%4$d)</span></a>',
-			esc_url( add_query_arg( 'state', Owark_Checks::DECIDED, $base ) ),
-			Owark_Checks::DECIDED === $this->state ? ' class="current"' : '',
-			esc_html__( 'Decided', 'owark' ),
-			Owark_Checks::decided()
+		$states = Owark_Checks::states( $this->filters );
+		$base   = remove_query_arg( array( 'state', 'paged', 'asked', 'decided', 'mended', 'unmended' ) );
+		$views  = array();
+		$labels = array(
+			''                    => array( __( 'All', 'owark' ), array_sum( $states ) ),
+			Owark_Checks::DECIDED => array( __( 'Decided', 'owark' ), Owark_Checks::decided( $this->filters ) ),
 		);
 		foreach ( Owark_Checks_Page::labels() as $state => $label ) {
-			$key           = '' === $state ? 'never' : $state;
-			$views[ $key ] = sprintf(
+			$labels[ '' === $state ? 'never' : $state ] = array( $label, $states[ $state ] ?? 0 );
+		}
+		foreach ( $labels as $state => $view ) {
+			$views[ '' === $state ? 'all' : $state ] = sprintf(
 				'<a href="%1$s"%2$s>%3$s <span class="count">(%4$d)</span></a>',
-				esc_url( add_query_arg( 'state', $key, $base ) ),
-				$state === $this->state ? ' class="current"' : '',
-				esc_html( $label ),
-				$states[ $state ] ?? 0
+				esc_url( '' === $state ? $base : add_query_arg( 'state', $state, $base ) ),
+				(string) $state === $this->filters['state'] ? ' class="current"' : '',
+				esc_html( $view[0] ),
+				$view[1]
 			);
 		}
 		return $views;
+	}
+
+	/**
+	 * The filters above the table.
+	 *
+	 * @param string $which Top or bottom.
+	 */
+	protected function extra_tablenav( $which ) {
+		if ( 'top' !== $which ) {
+			return;
+		}
+		$checks = array(
+			'moved'     => __( 'Redirected', 'owark' ),
+			'home'      => __( 'Sent to a home page', 'owark' ),
+			'disagrees' => __( 'The checker disagrees with the decision', 'owark' ),
+			'nocopy'    => __( 'Without copy', 'owark' ),
+			'unusable'  => __( 'Copy declared unusable', 'owark' ),
+		);
+		foreach ( Owark_Checks::statuses() as $status ) {
+			/* translators: %d: HTTP status. */
+			$checks[ 'http:' . $status ] = sprintf( __( 'HTTP %d', 'owark' ), $status );
+		}
+		?>
+		<div class="alignleft actions">
+			<select name="site">
+				<option value=""><?php esc_html_e( 'All sites', 'owark' ); ?></option>
+				<?php foreach ( Owark_Listing::sites() as $site => $number ) : ?>
+					<option value="<?php echo esc_attr( $site ); ?>" <?php selected( $this->filters['site'], (string) $site ); ?>><?php echo esc_html( $site . ' (' . $number . ')' ); ?></option>
+				<?php endforeach; ?>
+			</select>
+			<select name="check">
+				<option value=""><?php esc_html_e( 'Nothing to check in particular', 'owark' ); ?></option>
+				<?php foreach ( $checks as $value => $label ) : ?>
+					<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $this->filters['check'], $value ); ?>><?php echo esc_html( $label ); ?></option>
+				<?php endforeach; ?>
+			</select>
+			<?php submit_button( __( 'Filter', 'owark' ), '', 'filter_action', false ); ?>
+		</div>
+		<?php
 	}
 
 	/**
@@ -131,6 +194,26 @@ class Owark_Checks_Table extends WP_List_Table {
 	 */
 	protected function column_cb( $item ) {
 		echo '<input type="checkbox" name="link[]" value="' . (int) $item->id . '">';
+	}
+
+	/**
+	 * The image of the latest copy, which opens it.
+	 *
+	 * @param object $item Link.
+	 */
+	protected function column_preview( $item ) {
+		$capture = Owark_Captures::get( Owark_Captures::copy_of( $item->id ) );
+		if ( ! $capture ) {
+			return;
+		}
+		$image = Owark_Storage::thumbnail_address( $capture->file );
+		$shown = $image
+			? '<img src="' . esc_url( $image ) . '" alt="" width="160" loading="lazy" style="display:block;max-width:100%;height:auto;border:1px solid #ccd0d4">'
+			: '<strong>' . ( Owark_Storage::is_document( $capture->file ) ? 'PDF' : esc_html__( 'Copy', 'owark' ) ) . '</strong>';
+		echo wp_kses_post( '<a href="' . esc_url( Owark_Viewer::address( $capture->id ) ) . '" target="_blank" rel="noopener">' . $shown . '</a>' );
+		if ( $item->no_copy ) {
+			echo '<em>' . esc_html__( 'Copy declared unusable', 'owark' ) . '</em>';
+		}
 	}
 
 	/**
@@ -217,12 +300,20 @@ class Owark_Checks_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The dates.
+	 * The other columns.
 	 *
 	 * @param object $item   Link.
 	 * @param string $column Name.
 	 */
 	protected function column_default( $item, $column ) {
+		if ( 'site' === $column ) {
+			echo esc_html( $item->site );
+			return;
+		}
+		if ( 'http' === $column ) {
+			echo $item->check_status ? (int) $item->check_status : '';
+			return;
+		}
 		$dates = array(
 			'since'   => $item->check_since,
 			'checked' => $item->checked,
