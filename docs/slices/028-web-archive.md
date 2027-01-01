@@ -32,7 +32,8 @@ Archive may have a better one. We link to it; we do not take it in.
 - A copy of the Web Archive is offered only if it is closer to the article than
   ours, in case 2.
 
-**Open:** in cases 2 and 3, for links which are OK too, or broken ones only.
+**Decided:** cases 2 and 3 hold for the links which are OK too. The blog is
+public: telling the Internet Archive the links it holds is no concern.
 
 ## Which copy
 
@@ -69,8 +70,8 @@ Archive may have a better one. We link to it; we do not take it in.
 
 ## What this changes
 
-- A third party learns the addresses of the links asked about. With cases 2 and 3
-  these are not only broken links.
+- The Internet Archive learns the addresses of the links asked about, accepted
+  above.
 - We depend on its availability and on what it keeps: it withdraws pages when
   asked to.
 
