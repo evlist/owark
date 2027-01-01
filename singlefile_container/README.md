@@ -42,6 +42,7 @@ sudo curl --unix-socket "$(docker volume inspect -f '{{.Mountpoint}}' singlefile
 ```
 
 - The body is `{"url": "…", "screenshot": false, "gzip": false}`; with `gzip` (option `--gzip` of the commands) the copy comes as `page.html.gz`; with `thumbnail` (`--thumbnail`) the archive has `thumb.jpg`, the top of the page, 320 pixels wide ([slice 017](../docs/slices/017-thumbnails.md)). A PDF document comes as `document.pdf`, as received ([slice 019](../docs/slices/019-pdf-documents.md)). `POST /capture` answers 200 with the archive, also for a failure or a refusal: the header `Owark-Result` is `ok`, `error` or `refused`. 400, 405 and 413 are wrong requests; 503 with `Retry-After` means the queue is full.
+- With `"anyCertificate": true` (`--any-certificate`), a page whose certificate is not accepted is taken again without verification; `certificate` of `meta.json` tells what is wrong with each host, and whether the copy is `doubtful`: a certificate for another name ([slice 029](../docs/slices/029-doubtful-certificates.md)).
 - `GET /health` tells whether a capture is running and how many wait.
 - The log (`docker compose logs service`) has a line when a capture starts, with its address, and one when it ends: outcome, HTTP status, reason, size, duration and memory of the process. A capture which takes the service down is the last one started.
 - One capture at a time; a caller that goes away cancels its own.

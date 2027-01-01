@@ -9,6 +9,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
+import { certificates, isCertificateError } from './certificate.mjs';
 import { installConsent } from './consent.mjs';
 import { checkAnswer, checkPage, PRODUCT, robotsChecker } from './refusal.mjs';
 import { install, singleFileVersion } from './singlefile.mjs';
@@ -27,6 +28,8 @@ export const DEFAULTS = {
 	signal: null,
 	// Whether the copy comes compressed, as page.html.gz.
 	gzip: false,
+	// Whether a page is taken again, unverified, when its certificate is not accepted.
+	anyCertificate: false,
 	// The package of Debian, without the wrapper script around it.
 	chromium: '/usr/lib/chromium/chromium',
 };
@@ -200,7 +203,7 @@ async function takeDocument( context, answer, settings, meta ) {
 	return { 'document.pdf': body };
 }
 
-async function visit( browser, target, settings, meta, inspect, progress ) {
+async function visit( browser, target, settings, meta, inspect, progress, unverified ) {
 	const hurryAt = Date.now() + settings.timeout * HURRY;
 	const isFile = target.startsWith( 'file:' );
 	const context = await browser.newContext( {
@@ -209,7 +212,10 @@ async function visit( browser, target, settings, meta, inspect, progress ) {
 		acceptDownloads: false,
 		// Some pages forbid what SingleFile does with their text (Trusted Types).
 		bypassCSP: true,
+		ignoreHTTPSErrors: Boolean( unverified ),
 	} );
+	// The hosts whose certificate will be looked at.
+	context.on( 'request', ( request ) => unverified?.add( request.url() ) );
 	await context.addCookies( REFUSALS );
 	const page = await context.newPage();
 	// A page which reloads must not be put back where it was read: that may reload it again.
@@ -221,7 +227,7 @@ async function visit( browser, target, settings, meta, inspect, progress ) {
 	const collect = await install( cdp, meta.requested, resourceFilter( target, settings.fileRoot ), settings.maxBytes );
 	const stopped = isFile
 		? () => null
-		: await guard( cdp, robotsChecker( context.request, settings.timeout ), meta.visited );
+		: await guard( cdp, robotsChecker( context.request, settings.timeout, ( url ) => unverified?.add( url ) ), meta.visited );
 
 	// The last answer the page itself got: a script may have moved it elsewhere.
 	let answer = null;
@@ -334,18 +340,8 @@ const describe = ( content ) => ( {
 	sha256: createHash( 'sha256' ).update( content ).digest( 'hex' ),
 } );
 
-/**
- * Captures one page in a browser of its own.
- *
- * A failure is not thrown: it is told by meta.error, and no file is returned.
- *
- * @param {string}   requested Address of the page.
- * @param {object}   options   See DEFAULTS.
- * @param {Function} inspect   Called with the loaded page (used by the tests).
- * @returns {Promise<{meta: object, files: object}>} Description and files of the capture.
- */
-export async function capture( requested, options = {}, inspect = undefined ) {
-	const settings = { ...DEFAULTS, ...options };
+/** One attempt: with a set of the addresses asked, certificates are not verified. */
+async function attempt( requested, settings, inspect, unverified ) {
 	const meta = {
 		requested,
 		final: null,
@@ -382,7 +378,7 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 		const expired = new Promise( ( resolve, reject ) => {
 			timer = setTimeout( () => reject( new Error( `not finished after ${ settings.timeout } ms (while ${ progress.stage })` ) ), settings.timeout );
 		} );
-		files = await Promise.race( [ visit( browser, target, settings, meta, inspect, progress ), expired ] );
+		files = await Promise.race( [ visit( browser, target, settings, meta, inspect, progress, unverified ), expired ] );
 		if ( settings.gzip && files[ 'page.html' ] ) {
 			const { 'page.html': page, ...others } = files;
 			files = { 'page.html.gz': gzipSync( page ), ...others };
@@ -402,4 +398,37 @@ export async function capture( requested, options = {}, inspect = undefined ) {
 		await browser?.close();
 	}
 	return { meta, files };
+}
+
+/**
+ * Captures one page in a browser of its own.
+ *
+ * A failure is not thrown: it is told by meta.error, and no file is returned.
+ * With anyCertificate, a page whose certificate is not accepted is taken again
+ * without verification, and meta.certificate says what was wrong.
+ *
+ * @param {string}   requested Address of the page.
+ * @param {object}   options   See DEFAULTS.
+ * @param {Function} inspect   Called with the loaded page (used by the tests).
+ * @returns {Promise<{meta: object, files: object}>} Description and files of the capture.
+ */
+export async function capture( requested, options = {}, inspect = undefined ) {
+	const settings = { ...DEFAULTS, ...options };
+	const first = await attempt( requested, settings, inspect );
+	if ( ! settings.anyCertificate || ! first.meta.error || ! isCertificateError( first.meta.error ) || settings.signal?.aborted ) {
+		return first;
+	}
+	const asked = new Set( [ requested ] );
+	const second = await attempt( requested, settings, inspect, asked );
+	const { meta } = second;
+	for ( const address of [ ...meta.visited, meta.final ] ) {
+		if ( address ) {
+			asked.add( address );
+		}
+	}
+	meta.certificate = { error: first.meta.error, ...await certificates( asked ) };
+	if ( meta.certificate.problems.some( ( p ) => p.errors.includes( 'revoked' ) ) ) {
+		return first;
+	}
+	return second;
 }

@@ -175,6 +175,22 @@ class Owark_Storage {
 	}
 
 	/**
+	 * Removes the files of one copy.
+	 *
+	 * @param string $name Name of the copy.
+	 */
+	public static function remove( $name ) {
+		if ( '' === $name || str_contains( $name, '..' ) ) {
+			return;
+		}
+		$files = array( self::thumbnails() . '/' . $name . self::THUMB );
+		foreach ( array( self::PAGE, self::PDF, self::META ) as $kind ) {
+			$files[] = self::root() . '/' . $name . $kind;
+		}
+		array_map( 'wp_delete_file', $files );
+	}
+
+	/**
 	 * Removes the files of all the copies, and nothing else.
 	 */
 	public static function purge() {

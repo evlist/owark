@@ -174,6 +174,11 @@ class Owark_Display {
 			} elseif ( $capture ) {
 				$entries[] = array( __( 'Declare the copy unusable', 'owark' ), self::action( $link->id, 'withhold' ) );
 			}
+			$doubtful = Owark_Captures::doubtful_copy( $link->id );
+			if ( $doubtful ) {
+				$entries[] = array( __( 'See the doubtful copy', 'owark' ), Owark_Viewer::address( $doubtful ) );
+				$entries[] = array( __( 'Validate the doubtful copy', 'owark' ), Owark_Tools::certificate_address( $doubtful, 'validate' ) );
+			}
 		}
 		$button = '';
 		if ( $entries ) {

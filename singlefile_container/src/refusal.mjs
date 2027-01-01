@@ -130,8 +130,9 @@ export const allows = ( rules, path ) => ruling( rules, path ).allow;
  *
  * @param {object} request Playwright's request context.
  * @param {number} timeout In milliseconds.
+ * @param {Function} answered Told where each robots.txt came from.
  */
-export function robotsChecker( request, timeout ) {
+export function robotsChecker( request, timeout, answered = () => {} ) {
 	const sites = new Map();
 
 	async function read( origin ) {
@@ -142,6 +143,7 @@ export function robotsChecker( request, timeout ) {
 		} catch ( error ) {
 			throw new Error( `robots.txt cannot be read: ${ error.message.split( '\n' )[ 0 ] }` );
 		}
+		answered( response.url() );
 		const status = response.status();
 		const robots = { url: response.url(), status };
 		if ( status === 429 || status >= 500 ) {

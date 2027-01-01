@@ -18,6 +18,7 @@ wp plugin activate owark
 wp eval-file /tests/test.php
 wp eval-file /tests/capture.php
 wp eval-file /tests/checks.php
+wp eval-file /tests/certificates.php
 # The scheduled task, run by Apache as on a site.
 wp eval-file /tests/schedule.php
 # Each command leaves the lock of WP-Cron behind: removed without loading WordPress.

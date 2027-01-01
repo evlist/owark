@@ -18,6 +18,7 @@ class Owark_Tools {
 
 	const PAGE  = 'owark-captures';
 	const AGAIN = 'owark_again';
+	const CERT  = 'owark_certificate';
 
 	/**
 	 * Hooks.
@@ -25,6 +26,7 @@ class Owark_Tools {
 	public static function register() {
 		add_filter( 'set_screen_option_owark_per_page', array( __CLASS__, 'keep_per_page' ), 10, 3 );
 		add_action( 'admin_post_' . self::AGAIN, array( __CLASS__, 'again' ) );
+		add_action( 'admin_post_' . self::CERT, array( __CLASS__, 'judge' ) );
 	}
 
 	/**
@@ -55,6 +57,45 @@ class Owark_Tools {
 		$back = wp_get_referer();
 		$back = $back ? $back : Owark_Menu::address( self::PAGE );
 		wp_safe_redirect( add_query_arg( 'asked', $asked ? 1 : 0, remove_query_arg( 'purged', $back ) ) );
+		exit;
+	}
+
+	/**
+	 * Address which validates or erases a doubtful copy.
+	 *
+	 * @param int    $capture_id Capture.
+	 * @param string $what       'validate' or 'erase'.
+	 * @return string
+	 */
+	public static function certificate_address( $capture_id, $what ) {
+		return add_query_arg(
+			array(
+				'action'     => self::CERT,
+				'capture_id' => (int) $capture_id,
+				'what'       => $what,
+				'_wpnonce'   => wp_create_nonce( self::CERT . (int) $capture_id ),
+			),
+			admin_url( 'admin-post.php' )
+		);
+	}
+
+	/**
+	 * An administrator judges a doubtful copy.
+	 */
+	public static function judge() {
+		$capture_id = (int) filter_input( INPUT_GET, 'capture_id', FILTER_VALIDATE_INT );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'owark' ), 403 );
+		}
+		check_admin_referer( self::CERT . $capture_id );
+		$what = (string) filter_input( INPUT_GET, 'what' );
+		if ( 'validate' === $what ) {
+			Owark_Captures::validate( $capture_id );
+		} elseif ( 'erase' === $what ) {
+			Owark_Captures::erase( $capture_id );
+		}
+		$back = wp_get_referer();
+		wp_safe_redirect( $back ? $back : Owark_Menu::address( self::PAGE ) );
 		exit;
 	}
 

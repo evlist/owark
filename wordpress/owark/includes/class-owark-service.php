@@ -33,16 +33,19 @@ class Owark_Service {
 	 * @return array|WP_Error With 'meta', 'page' and 'document' (a PDF; null without) and 'thumbnail' (null without).
 	 */
 	public static function capture( $url, $still_waiting = null ) {
-		$asked    = array(
+		$asked = array(
 			'url'       => $url,
 			'gzip'      => true,
 			'thumbnail' => true,
 			'wait'      => self::WAIT,
 		);
+		if ( Owark_Settings::get()['any_certificate'] ) {
+			$asked['anyCertificate'] = true;
+		}
 		$response = self::request( 'POST', '/capture', $asked );
 		// An older service refuses the fields it does not know, one at a time.
 		while ( ! is_wp_error( $response ) && 400 === wp_remote_retrieve_response_code( $response )
-			&& preg_match( '/unknown field: (thumbnail|wait)\b/', wp_remote_retrieve_body( $response ), $unknown ) && isset( $asked[ $unknown[1] ] ) ) {
+			&& preg_match( '/unknown field: (thumbnail|wait|anyCertificate)\b/', wp_remote_retrieve_body( $response ), $unknown ) && isset( $asked[ $unknown[1] ] ) ) {
 			unset( $asked[ $unknown[1] ] );
 			$response = self::request( 'POST', '/capture', $asked );
 		}

@@ -44,7 +44,7 @@ class Owark_Viewer {
 	/**
 	 * The capture that may be shown: to an administrator; to everybody once the
 	 * links are shown with their copies, unless the copy was declared unusable or
-	 * no article cites the link any more.
+	 * no article cites the link any more, or the copy is doubtful.
 	 *
 	 * @param int $id Capture.
 	 * @return object|null
@@ -57,7 +57,7 @@ class Owark_Viewer {
 		if ( current_user_can( 'manage_options' ) ) {
 			return $capture;
 		}
-		if ( ! Owark_Settings::get()['display'] ) {
+		if ( ! Owark_Settings::get()['display'] || Owark_Captures::CERT_DOUBTFUL === (int) $capture->certificate ) {
 			return null;
 		}
 		$link = Owark_Checks::get( $capture->link_id );
@@ -78,6 +78,11 @@ class Owark_Viewer {
 			'<a style="color:#9cf" href="' . esc_url( $capture->url ) . '">' . esc_html( $capture->url ) . '</a>',
 			esc_html( mysql2date( get_option( 'date_format' ), $capture->captured ) )
 		);
+		if ( Owark_Captures::CERT_DOUBTFUL === (int) $capture->certificate ) {
+			$notice .= ' <strong>' . esc_html__( 'Doubtful: the certificate was for another name. Readers do not see this copy.', 'owark' ) . '</strong>';
+		} elseif ( Owark_Captures::CERT_VERIFIED !== (int) $capture->certificate ) {
+			$notice .= ' <strong>' . esc_html__( 'The certificate of the site could not be verified.', 'owark' ) . '</strong>';
+		}
 		// At the end, where the parser puts it in the body whatever the page.
 		return $html . '<div style="all:initial;display:block;position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:8px 12px;background:#222;color:#fff;font:14px sans-serif;overflow-wrap:anywhere">' . $notice . '</div>';
 	}

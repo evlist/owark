@@ -51,6 +51,7 @@ function summary( { meta, files }, milliseconds ) {
 	const reason = meta.refusal?.reason ?? meta.error;
 	return [
 		outcome( meta ),
+		meta.certificate && `certificate not verified${ meta.certificate.doubtful ? ', doubtful' : '' }`,
 		meta.status && `HTTP ${ meta.status }`,
 		reason && JSON.stringify( reason ),
 		size && megabytes( size ),
@@ -91,7 +92,7 @@ async function readRequest( request ) {
 	} catch {
 		throw new HttpError( 400, 'the body is not JSON' );
 	}
-	const { url, screenshot = false, gzip = false, thumbnail = false, wait = null, ...others } = body ?? {};
+	const { url, screenshot = false, gzip = false, thumbnail = false, anyCertificate = false, wait = null, ...others } = body ?? {};
 	if ( typeof url !== 'string' || ! URL.canParse( url ) ) {
 		throw new HttpError( 400, 'url must be an address' );
 	}
@@ -104,13 +105,16 @@ async function readRequest( request ) {
 	if ( typeof thumbnail !== 'boolean' ) {
 		throw new HttpError( 400, 'thumbnail must be true or false' );
 	}
+	if ( typeof anyCertificate !== 'boolean' ) {
+		throw new HttpError( 400, 'anyCertificate must be true or false' );
+	}
 	if ( wait !== null && ! ( Number.isInteger( wait ) && wait >= 1 && wait <= MAX_WAIT ) ) {
 		throw new HttpError( 400, `wait must be a number of seconds, 1 to ${ MAX_WAIT }` );
 	}
 	if ( Object.keys( others ).length ) {
 		throw new HttpError( 400, `unknown field: ${ Object.keys( others )[ 0 ] }` );
 	}
-	return { url, screenshot, gzip, thumbnail, wait };
+	return { url, screenshot, gzip, thumbnail, anyCertificate, wait };
 }
 
 /** Removes a socket left by a service that was killed, and nothing else. */
@@ -222,7 +226,7 @@ export async function serve( options = {}, capture = realCapture ) {
 		const gone = new AbortController();
 		const left = () => response.writableFinished || gone.abort( new Error( 'the caller went away' ) );
 		response.on( 'close', left );
-		const { url, screenshot, gzip, thumbnail, wait } = await readRequest( request );
+		const { url, screenshot, gzip, thumbnail, anyCertificate, wait } = await readRequest( request );
 		const { protocol, hostname } = new URL( url );
 		const signal = AbortSignal.any( [ gone.signal, stop.signal ] );
 		const site = protocol === 'file:' ? null : hostname;
@@ -234,7 +238,7 @@ export async function serve( options = {}, capture = realCapture ) {
 			const started = Date.now();
 			// Written before: a capture which takes the process down is named.
 			settings.log( `capture ${ address }` );
-			const result = await capture( url, { ...settings.capture, screenshot, gzip, thumbnail, signal } );
+			const result = await capture( url, { ...settings.capture, screenshot, gzip, thumbnail, anyCertificate, signal } );
 			settings.log( `done ${ address }: ${ summary( result, Date.now() - started ) }` );
 			return result;
 		} ).then( async ( result ) => ( { result, body: await archive( result ) } ) );

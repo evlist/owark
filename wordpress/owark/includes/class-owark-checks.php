@@ -248,7 +248,7 @@ class Owark_Checks {
 	 *
 	 * @param int $link_id Link.
 	 */
-	private static function purge( $link_id ) {
+	public static function purge( $link_id ) {
 		foreach ( self::articles( $link_id ) as $post_id ) {
 			clean_post_cache( $post_id );
 		}

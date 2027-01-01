@@ -160,6 +160,8 @@ class Owark_List_Table extends WP_List_Table {
 			'redirected' => __( 'Redirected', 'owark' ),
 			'home'       => __( 'Sent to a home page', 'owark' ),
 			'banner'     => __( 'Cookie banner left', 'owark' ),
+			'doubtful'   => __( 'Doubtful copy', 'owark' ),
+			'unverified' => __( 'Certificate not verified', 'owark' ),
 		);
 		foreach ( Owark_Listing::codes() as $code ) {
 			/* translators: %s: code of a refusal. */
@@ -230,6 +232,10 @@ class Owark_List_Table extends WP_List_Table {
 		$actions = array();
 		if ( $item->file ) {
 			$actions['view'] = '<a href="' . esc_url( Owark_Viewer::address( $item->capture_id ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'See the copy', 'owark' ) . '</a>';
+		}
+		if ( $item->file && Owark_Captures::CERT_DOUBTFUL === (int) $item->certificate ) {
+			$actions['validate'] = '<a href="' . esc_url( Owark_Tools::certificate_address( $item->capture_id, 'validate' ) ) . '">' . esc_html__( 'Validate', 'owark' ) . '</a>';
+			$actions['delete']   = '<a href="' . esc_url( Owark_Tools::certificate_address( $item->capture_id, 'erase' ) ) . '">' . esc_html__( 'Erase this copy', 'owark' ) . '</a>';
 		}
 		if ( ( $item->capture_id || Owark_Queue::STATE_REMOVED === $item->state ) && Owark_Queue::ASKED !== $item->next_try ) {
 			$again            = wp_nonce_url(
@@ -303,6 +309,11 @@ class Owark_List_Table extends WP_List_Table {
 		}
 		if ( $item->redirected && Owark_Links::sent_home( $item->url, $item->final_url ) ) {
 			echo '<br><em>' . esc_html__( 'Sent to a home page', 'owark' ) . '</em>';
+		}
+		if ( Owark_Captures::CERT_DOUBTFUL === (int) $item->certificate && $item->file ) {
+			echo '<br><strong>' . esc_html__( 'Doubtful copy: certificate for another name', 'owark' ) . '</strong>';
+		} elseif ( Owark_Captures::CERT_VERIFIED !== (int) $item->certificate ) {
+			echo '<br><em>' . esc_html__( 'Certificate not verified', 'owark' ) . '</em>';
 		}
 		if ( 2 === (int) $item->banner ) {
 			echo '<br><em>' . esc_html__( 'Cookie banner left', 'owark' ) . '</em>';

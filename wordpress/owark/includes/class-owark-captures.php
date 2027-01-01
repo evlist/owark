@@ -21,6 +21,15 @@ class Owark_Captures {
 	const MAX_ATTEMPTS = 5;
 
 	/**
+	 * What is known of the certificate of a copy: verified; not verified, which
+	 * the copy says; doubtful, kept from the readers; doubtful then validated.
+	 */
+	const CERT_VERIFIED   = 0;
+	const CERT_UNVERIFIED = 1;
+	const CERT_DOUBTFUL   = 2;
+	const CERT_VALIDATED  = 3;
+
+	/**
 	 * Failures in a row, days apart, after which a page which is gone is broken.
 	 */
 	const GONE_ATTEMPTS = 4;
@@ -70,6 +79,7 @@ class Owark_Captures {
 				'retry_at'          => $retry,
 				'error'             => $error,
 				'meta'              => wp_json_encode( $meta ),
+				'certificate'       => self::certificate_of( $meta ),
 			)
 		);
 
@@ -116,6 +126,94 @@ class Owark_Captures {
 			)
 		);
 		return $outcome;
+	}
+
+	/**
+	 * The state of the certificate, from what the service told.
+	 *
+	 * @param array $meta Metadata of the capture.
+	 * @return int One of the CERT_ constants.
+	 */
+	private static function certificate_of( array $meta ) {
+		$certificate = $meta['certificate'] ?? null;
+		if ( ! is_array( $certificate ) ) {
+			return self::CERT_VERIFIED;
+		}
+		return empty( $certificate['doubtful'] ) ? self::CERT_UNVERIFIED : self::CERT_DOUBTFUL;
+	}
+
+	/**
+	 * The latest doubtful copy of a link, waiting to be judged.
+	 *
+	 * @param int $link_id Link.
+	 * @return int Capture, 0 without any.
+	 */
+	public static function doubtful_copy( $link_id ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM %i WHERE link_id = %d AND file <> %s AND certificate = %d', self::table(), $link_id, '', self::CERT_DOUBTFUL ) );
+	}
+
+	/**
+	 * The doubtful copies.
+	 *
+	 * @return object[] With id, link_id, captured, url and meta, the oldest first.
+	 */
+	public static function doubtful() {
+		global $wpdb;
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT c.id, c.link_id, c.captured, c.meta, l.url FROM %i c INNER JOIN %i l ON l.id = c.link_id WHERE c.file <> %s AND c.certificate = %d ORDER BY c.id',
+				self::table(),
+				Owark_Queue::links_table(),
+				'',
+				self::CERT_DOUBTFUL
+			)
+		);
+	}
+
+	/**
+	 * Gives a doubtful copy to the readers.
+	 *
+	 * @param int $id Capture.
+	 * @return bool False when it was not waiting for that.
+	 */
+	public static function validate( $id ) {
+		global $wpdb;
+		$capture = self::get( (int) $id );
+		if ( ! $capture || self::CERT_DOUBTFUL !== (int) $capture->certificate ) {
+			return false;
+		}
+		$wpdb->update( self::table(), array( 'certificate' => self::CERT_VALIDATED ), array( 'id' => $capture->id ) );
+		Owark_Checks::purge( $capture->link_id );
+		return true;
+	}
+
+	/**
+	 * Erases one copy. The attempt stays in the history, and what showed it can be
+	 * captured again.
+	 *
+	 * @param int $id Capture.
+	 * @return bool False without such a copy.
+	 */
+	public static function erase( $id ) {
+		global $wpdb;
+		$capture = self::get( (int) $id );
+		if ( ! $capture || '' === $capture->file ) {
+			return false;
+		}
+		Owark_Storage::remove( $capture->file );
+		$wpdb->update(
+			self::table(),
+			array(
+				'file'    => '',
+				'outcome' => self::ERROR,
+				'error'   => __( 'the copy was erased by an administrator', 'owark' ),
+			),
+			array( 'id' => $capture->id )
+		);
+		$wpdb->update( Owark_Queue::targets_table(), array( 'state' => 'failed' ), array( 'capture_id' => $capture->id ) );
+		Owark_Checks::purge( $capture->link_id );
+		return true;
 	}
 
 	/**
@@ -201,7 +299,7 @@ class Owark_Captures {
 
 	/**
 	 * The copy shown for a link in an article: that of the article, else the
-	 * latest of the link.
+	 * latest of the link. Doubtful ones are not shown until validated.
 	 *
 	 * @param int $link_id Link.
 	 * @param int $post_id Article.
@@ -212,12 +310,13 @@ class Owark_Captures {
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
 				'SELECT c.id FROM %i c LEFT JOIN %i t ON t.capture_id = c.id AND t.link_id = c.link_id AND t.post_id = %d
-					WHERE c.link_id = %d AND c.file <> %s ORDER BY t.post_id IS NULL, c.post_id <> %d, c.id DESC LIMIT 1',
+					WHERE c.link_id = %d AND c.file <> %s AND c.certificate <> %d ORDER BY t.post_id IS NULL, c.post_id <> %d, c.id DESC LIMIT 1',
 				self::table(),
 				Owark_Queue::targets_table(),
 				$post_id,
 				$link_id,
 				'',
+				self::CERT_DOUBTFUL,
 				$post_id
 			)
 		);

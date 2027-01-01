@@ -25,18 +25,19 @@ class Owark_Settings {
 	 */
 	public static function defaults() {
 		return array(
-			'post_types'     => array( 'post', 'page' ),
-			'comments'       => false,
-			'comment_author' => false,
-			'capture'        => false,
-			'check'          => false,
-			'display'        => false,
-			'check_answers'  => 30,
-			'check_failing'  => 7,
-			'check_broken'   => 30,
-			'broken_after'   => 4,
-			'excluded'       => (string) wp_parse_url( home_url(), PHP_URL_HOST ),
-			'socket'         => '/run/owark/owark.sock',
+			'post_types'      => array( 'post', 'page' ),
+			'comments'        => false,
+			'comment_author'  => false,
+			'capture'         => false,
+			'any_certificate' => false,
+			'check'           => false,
+			'display'         => false,
+			'check_answers'   => 30,
+			'check_failing'   => 7,
+			'check_broken'    => 30,
+			'broken_after'    => 4,
+			'excluded'        => (string) wp_parse_url( home_url(), PHP_URL_HOST ),
+			'socket'          => '/run/owark/owark.sock',
 		);
 	}
 
@@ -104,14 +105,15 @@ class Owark_Settings {
 		}
 
 		return $numbers + array(
-			'check'          => ! empty( $input['check'] ),
-			'display'        => ! empty( $input['display'] ),
-			'post_types'     => array_values( array_intersect( $types, array_keys( self::choosable_types() ) ) ),
-			'comments'       => ! empty( $input['comments'] ),
-			'comment_author' => ! empty( $input['comment_author'] ),
-			'capture'        => ! empty( $input['capture'] ),
-			'excluded'       => implode( "\n", array_unique( $excluded ) ),
-			'socket'         => $socket,
+			'check'           => ! empty( $input['check'] ),
+			'display'         => ! empty( $input['display'] ),
+			'post_types'      => array_values( array_intersect( $types, array_keys( self::choosable_types() ) ) ),
+			'comments'        => ! empty( $input['comments'] ),
+			'comment_author'  => ! empty( $input['comment_author'] ),
+			'capture'         => ! empty( $input['capture'] ),
+			'any_certificate' => ! empty( $input['any_certificate'] ),
+			'excluded'        => implode( "\n", array_unique( $excluded ) ),
+			'socket'          => $socket,
 		);
 	}
 
@@ -151,7 +153,12 @@ class Owark_Settings {
 							<label>
 								<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[capture]" value="1" <?php checked( $settings['capture'] ); ?>>
 								<?php esc_html_e( 'Capture the pages, in the background', 'owark' ); ?>
+							</label><br>
+							<label>
+								<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[any_certificate]" value="1" <?php checked( $settings['any_certificate'] ); ?>>
+								<?php esc_html_e( 'Also the pages whose certificate cannot be verified', 'owark' ); ?>
 							</label>
+							<p class="description"><?php esc_html_e( 'Their copies say so. Those of a certificate for another name are doubtful: readers do not see them until you validate them.', 'owark' ); ?></p>
 						</td>
 					</tr>
 					<tr>

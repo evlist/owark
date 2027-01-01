@@ -129,6 +129,7 @@ $check(
 		'comments'       => true,
 		'comment_author' => false,
 		'capture'        => false,
+		'any_certificate' => false,
 		'excluded'       => "a.test\nb.test",
 		'socket'         => '/run/owark/owark.sock',
 	),

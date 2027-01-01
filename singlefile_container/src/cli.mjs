@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// capture [--screenshot] [--gzip] [--thumbnail] <url>   captures and writes a tar archive on standard output
+// capture [--screenshot] [--gzip] [--thumbnail] [--any-certificate] <url>   captures and writes a tar archive on standard output
 // serve                          the service on a Unix socket
-// request [--screenshot] [--gzip] [--thumbnail] <url>   the same as capture, asked to the running service
+// request [--screenshot] [--gzip] [--thumbnail] [--any-certificate] <url>   the same as capture, asked to the running service
 // health                         whether the running service answers
 // update                         asks it to look for a newer Chromium now
 // supervise                      as root: the service, kept up to date
@@ -18,9 +18,9 @@ import { call } from './client.mjs';
 import { serve, SERVICE_DEFAULTS } from './service.mjs';
 import { supervise } from './supervisor.mjs';
 
-const USAGE = `usage: capture [--screenshot] [--gzip] [--thumbnail] <url> > result.tar
+const USAGE = `usage: capture [--screenshot] [--gzip] [--thumbnail] [--any-certificate] <url> > result.tar
        serve
-       request [--screenshot] [--gzip] [--thumbnail] <url> > result.tar
+       request [--screenshot] [--gzip] [--thumbnail] [--any-certificate] <url> > result.tar
        health
        update
        supervise
@@ -54,8 +54,8 @@ function captureSettings() {
 const socket = process.env.OWARK_SOCKET || SERVICE_DEFAULTS.socket;
 
 const commands = {
-	async capture( url, { screenshot, gzip, thumbnail } ) {
-		const result = await capture( url, { ...captureSettings(), screenshot, gzip, thumbnail } );
+	async capture( url, { screenshot, gzip, thumbnail, 'any-certificate': anyCertificate } ) {
+		const result = await capture( url, { ...captureSettings(), screenshot, gzip, thumbnail, anyCertificate } );
 		process.stdout.write( await archive( result ) );
 		if ( result.meta.error ) {
 			console.error( result.meta.error );
@@ -101,8 +101,8 @@ const commands = {
 		return 0;
 	},
 
-	async request( url, { screenshot, gzip, thumbnail } ) {
-		const { status, headers, body } = await call( socket, 'POST', '/capture', { url, screenshot, gzip, thumbnail } );
+	async request( url, { screenshot, gzip, thumbnail, 'any-certificate': anyCertificate } ) {
+		const { status, headers, body } = await call( socket, 'POST', '/capture', { url, screenshot, gzip, thumbnail, anyCertificate } );
 		if ( status !== 200 ) {
 			console.error( `${ status } ${ body.toString().trim() }` );
 			return 1;
@@ -134,7 +134,7 @@ const commands = {
 let command, url, flags;
 try {
 	const { values, positionals } = parseArgs( {
-		options: { screenshot: { type: 'boolean', default: false }, gzip: { type: 'boolean', default: false }, thumbnail: { type: 'boolean', default: false } },
+		options: { screenshot: { type: 'boolean', default: false }, gzip: { type: 'boolean', default: false }, thumbnail: { type: 'boolean', default: false }, 'any-certificate': { type: 'boolean', default: false } },
 		allowPositionals: true,
 	} );
 	[ command, url ] = positionals;

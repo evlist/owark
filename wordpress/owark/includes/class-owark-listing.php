@@ -46,10 +46,11 @@ class Owark_Listing {
 		return $wpdb->prepare(
 			'SELECT t.link_id, t.capture_id, t.state, MAX(t.post_id) AS post_id, MIN(t.origin) AS origin, MAX(t.next_try) AS next_try,
 				GROUP_CONCAT(t.post_id ORDER BY p.post_date DESC) AS posts, COUNT(*) AS articles, MAX(p.post_date) AS article_date,
-				l.url, l.site, l.check_state, l.check_since, c.captured, c.http_status, c.code, c.error, c.file, c.meta, c.final_url, c.uncompressed_size AS size, c.redirected, c.banner
+				l.url, l.site, l.check_state, l.check_since, c.captured, c.http_status, c.code, c.error, c.file, c.meta, c.final_url, c.uncompressed_size AS size, c.redirected, c.banner, c.certificate
 			FROM %i t INNER JOIN %i l ON l.id = t.link_id LEFT JOIN %i c ON c.id = t.capture_id LEFT JOIN %i p ON p.ID = t.post_id
 			WHERE (%s = %s OR t.state = %s) AND (%s = %s OR l.site = %s)
 				AND (%s <> %s OR c.redirected = 1) AND (%s <> %s OR c.banner = 2)
+				AND (%s <> %s OR c.certificate = 2) AND (%s <> %s OR c.certificate IN (1, 3))
 				AND (%s <> %s OR (c.redirected = 1 AND c.final_url REGEXP %s AND l.url NOT REGEXP %s)) AND (%s = %s OR c.code = %s)
 				AND (%s = %s OR l.url LIKE %s OR c.title LIKE %s OR EXISTS (
 					SELECT 1 FROM %i t2 INNER JOIN %i p2 ON p2.ID = t2.post_id WHERE t2.link_id = t.link_id AND t2.capture_id = t.capture_id AND p2.post_title LIKE %s))
@@ -68,6 +69,10 @@ class Owark_Listing {
 			'redirected',
 			$check,
 			'banner',
+			$check,
+			'doubtful',
+			$check,
+			'unverified',
 			$check,
 			'home',
 			Owark_Links::HOME,

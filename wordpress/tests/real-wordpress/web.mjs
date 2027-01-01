@@ -2,8 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The site whose pages are copied during the tests.
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
+
+// Certificates of our own making: for this name, and for another one.
+for ( const [ port, name ] of [ [ 8443, 'web' ], [ 443, 'other.test' ] ] ) {
+	execFileSync( 'openssl', [ 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', `/tmp/${ port }.key`, '-out', `/tmp/${ port }.crt`, '-subj', `/CN=${ name }`, '-addext', `subjectAltName=DNS:${ name }` ], { stdio: 'ignore' } );
+	createSecureServer( { key: readFileSync( `/tmp/${ port }.key` ), cert: readFileSync( `/tmp/${ port }.crt` ) }, ( request, response ) => {
+		response.writeHead( request.url === '/robots.txt' ? 404 : 200, { 'Content-Type': 'text/html' } );
+		response.end( '<title>Secure</title><p>Secure text</p>' );
+	} ).listen( port );
+}
 
 const pages = {
 	'/robots.txt': [ 200, 'text/plain', 'User-agent: *\nDisallow: /private' ],

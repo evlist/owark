@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Queue {
 
-	const SCHEMA         = 7;
+	const SCHEMA         = 8;
 	const SCHEMA_OPTION  = 'owark_schema';
 	const STATE_PENDING  = 'pending';
 	const STATE_ARCHIVED = 'archived';
@@ -149,6 +149,7 @@ class Owark_Queue {
 				meta longtext NOT NULL,
 				redirected tinyint unsigned NOT NULL DEFAULT 0,
 				banner tinyint unsigned NOT NULL DEFAULT 0,
+				certificate tinyint unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id),
 				KEY link (link_id),
 				KEY outcome (outcome),
