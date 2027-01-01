@@ -5,19 +5,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 027: taking in the copies of the 2011 plugin
 
-State: proposed on 2026-12-31, not coded. Depends on: 001, 009, 017, 011. What is
+State: coded on 2027-01-01 on the branch `migration-from-legacy`, which is not
+meant to be merged; tried on made-up archives, not on the real ones. How to run
+it: [`tools/import-2011/`](../../tools/import-2011/README.md). Depends on: 001, 009, 017, 011. What is
 known of the old copies: [`old-archives.md`](../design/old-archives.md).
 
 **Decided:** the site which holds them is a site of its own, whose articles still
 have the original addresses. The capture service makes the copy and its
 thumbnail from the old files, and the copy is attached to the link.
 
-## An external tool
+## A command and a script
 
-**Decided:** the migration serves once, for one site: it is a tool in
-`tools/import-2011/`, not part of the plugin. The new plugin is first installed
-there, and the links collected. Its commands are loaded for the time of the
-migration (`wp --require=tools/import-2011/command.php owark-import …`).
+**Decided:** on a branch of its own, `migration-from-legacy`, not meant for
+`master`: the WordPress side is a WP-CLI command of the plugin, `wp owark
+import`, and the conversion a script in `tools/import-2011/`. The new plugin is
+first installed there, and the links collected.
 
 1. **`list`** writes, from the old table, what is to be converted. The table is
    only read.
@@ -56,7 +58,10 @@ versions. The headers of the answer were not saved.
 - The old files and table are never changed.
 - The scripts of the old pages run during the conversion, without network; none
   stays in the copy.
-- An imported copy does not change what is to be captured.
+- The articles citing the address get the copy, as if it had been captured.
+- Every row of the table is tried, whatever wget returned: a missing image made
+  it fail. The page is found by its name; only a row wget was happy with may take
+  the largest page of the directory, and the report says so.
 - A copy whose address no article cites is stored, and seen by administrators
   only.
 

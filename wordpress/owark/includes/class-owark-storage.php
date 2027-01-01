@@ -91,7 +91,7 @@ class Owark_Storage {
 			return new WP_Error( 'owark_storage', 'the directory of the copies cannot be created' );
 		}
 		self::protect( $root );
-		$stamp = gmdate( 'Ymd\THis\Z' );
+		$stamp = gmdate( 'Ymd\THis\Z', Owark_Captures::date_of( $meta ) );
 		$name  = $directory . '/' . $stamp;
 		$i     = 1;
 		while ( file_exists( $root . '/' . $name . self::PAGE ) || file_exists( $root . '/' . $name . self::PDF ) ) {

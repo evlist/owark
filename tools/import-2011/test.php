@@ -1,0 +1,36 @@
+<?php
+/**
+ * SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * What test.sh checks once the copies are in.
+ *
+ * @package owark
+ */
+
+// phpcs:disable
+global $wpdb;
+$failures = 0;
+$check    = function ( $what, $expected, $actual ) use ( &$failures ) {
+	if ( $expected === $actual ) {
+		echo "ok   $what\n";
+		return;
+	}
+	++$failures;
+	echo "FAIL $what\n  expected: ", wp_json_encode( $expected ), "\n  actual:   ", wp_json_encode( $actual ), "\n";
+};
+$copies = $wpdb->get_results( "SELECT c.*, l.url FROM {$wpdb->prefix}owark_captures c JOIN {$wpdb->prefix}owark_links l ON l.id = c.link_id ORDER BY c.captured" );
+$check( 'one copy each, with the date and address of then', array( array( 'http://example.org/wiki/Web_2.0', '2011-01-19 20:55:01', 'ok' ), array( 'http://www.xml.test/', '2011-01-20 10:00:00', 'ok' ), array( 'http://example.org/doc.pdf', '2012-01-01 00:00:00', 'ok' ) ), array_map( fn( $c ) => array( $c->url, $c->captured, $c->outcome ), $copies ) );
+$page = Owark_Storage::read( $copies[0]->file );
+$check( 'the page, not the other index.html, with its accents and style', array( true, true, 'Web 2.0' ), array( str_contains( $page, 'café' ), (bool) preg_match( '/rgb\(1, ?2, ?3\)|#010203/', $page ), $copies[0]->title ) );
+$check( 'no file: address, no script', array( false, false, true ), array( str_contains( $page . $copies[0]->meta . $copies[0]->final_url, 'file:' ), str_contains( $page, '<script>document' ), str_contains( $page, 'url: http://example.org/wiki/Web_2.0' ) ) );
+$check( 'links to what was not saved lead to the site of then', true, str_contains( $page, 'http://example.org/wiki/other.html' ) );
+$meta = json_decode( $copies[0]->meta, true );
+$check( 'the metadata of then', array( '2009-07-18', 'Web_2.0.html', true ), array( substr( $meta['last_modified'] ?? '', 0, 10 ), $meta['archive_2011']['file'], str_contains( $meta['versions']['saved_by'], 'wget' ) ) );
+$check( 'named with that date', true, str_ends_with( $copies[0]->file, '/20110119T205501Z' ) );
+$check( 'with a thumbnail', true, null !== Owark_Storage::thumbnail_address( $copies[0]->file ) );
+$check( 'the PDF as it was', '%PDF-1.4 made up', Owark_Storage::document( $copies[2]->file ) );
+$check( 'the articles have them', array( 'archived', 'archived' ), $wpdb->get_col( "SELECT state FROM {$wpdb->prefix}owark_targets ORDER BY link_id" ) );
+$check( 'the old table is as it was', 4, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}owark" ) );
+echo $failures ? "$failures failures\n" : "all passed\n";
+exit( $failures ? 1 : 0 );

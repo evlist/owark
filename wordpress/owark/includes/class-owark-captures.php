@@ -36,6 +36,17 @@ class Owark_Captures {
 	}
 
 	/**
+	 * When a capture was made: what its metadata say, else now.
+	 *
+	 * @param array $meta Metadata.
+	 * @return int
+	 */
+	public static function date_of( array $meta ) {
+		$date = strtotime( (string) ( $meta['date'] ?? '' ) );
+		return $date ? $date : time();
+	}
+
+	/**
 	 * Records an attempt and moves what waited for it.
 	 *
 	 * @param object $target   Row of the queue: link_id, post_id, attempts.
@@ -57,7 +68,7 @@ class Owark_Captures {
 			self::marks( $target->url, (string) ( $meta['final'] ?? '' ), $meta ) + array(
 				'link_id'           => $target->link_id,
 				'post_id'           => $target->post_id,
-				'captured'          => current_time( 'mysql', true ),
+				'captured'          => gmdate( 'Y-m-d H:i:s', self::date_of( $meta ) ),
 				'outcome'           => $outcome,
 				'http_status'       => (int) ( $meta['status'] ?? 0 ),
 				'final_url'         => (string) ( $meta['final'] ?? '' ),

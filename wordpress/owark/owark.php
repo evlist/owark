@@ -73,8 +73,10 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require __DIR__ . '/includes/class-owark-capture-cli.php';
 	require __DIR__ . '/includes/class-owark-check-cli.php';
 	require __DIR__ . '/includes/class-owark-mend-cli.php';
+	require __DIR__ . '/includes/class-owark-import-cli.php';
 	WP_CLI::add_command( 'owark links', 'Owark_CLI' );
 	WP_CLI::add_command( 'owark capture', 'Owark_Capture_CLI' );
 	WP_CLI::add_command( 'owark check', 'Owark_Check_CLI' );
 	WP_CLI::add_command( 'owark mend', 'Owark_Mend_CLI' );
+	WP_CLI::add_command( 'owark import', 'Owark_Import_CLI' );
 }

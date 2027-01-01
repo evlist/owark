@@ -1,0 +1,50 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Eric van der Vlist <vdv@dyomedea.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The whole migration on made-up old archives and a throwaway WordPress.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
+chmod 755 "$tmp"
+cd "$here/../../wordpress/tests/real-wordpress"
+trap 'docker compose down -v >/dev/null 2>&1; rm -rf "$tmp"' EXIT
+docker image inspect owark-capture >/dev/null 2>&1 || docker build -q -t owark-capture "$here/../../singlefile_container" >/dev/null
+
+# What wget left, in its odd shapes.
+a="$tmp/archives/example.org/wiki/Web_2.0/2011-01-19T20:55:01"
+b="$tmp/archives/www.xml.test//2011-01-20T10:00:00"
+c="$tmp/archives/example.org/doc.pdf/2012-01-01T00:00:00"
+mkdir -p "$a" "$b" "$c" "$tmp/out"
+printf '<html><head><title>Web 2.0</title><link rel="stylesheet" href="s.css%%3F1.css"></head><body><p class="x">caf\351</p><a href="other.html">o</a><script>document.body.id="ran"</script></body></html>' >"$a/Web_2.0.html"
+cp "$a/Web_2.0.html" "$a/Web_2.0.orig"
+touch -d '2009-07-18 04:12' "$a/Web_2.0.orig"
+printf '.x{color:rgb(1,2,3)}' >"$a/s.css?1.css"
+printf '<html><body>not the page</body></html>' >"$a/index.html"
+printf '<html><head><title>XML</title></head><body>home</body></html>' >"$b/index.html"
+printf '%%PDF-1.4 made up' >"$c/doc.pdf"
+
+docker compose up -d wordpress web >/dev/null 2>&1
+run() { docker compose run --rm -T -v "$here:/import:ro" -v "$tmp:/data:ro" cli "$@"; }
+wp() { run wp "$@"; }
+i=0
+until wp core version >/dev/null 2>&1 && run test -f wp-config.php >/dev/null 2>&1; do
+	i=$((i + 1)); [ "$i" -lt 60 ] || exit 1; sleep 2
+done
+wp core install --url=http://site.test --title=Test --admin_user=admin --admin_password=throwaway --admin_email=admin@example.org --skip-email >/dev/null
+wp plugin activate owark >/dev/null
+wp db query "CREATE TABLE wp_owark (id int unsigned AUTO_INCREMENT PRIMARY KEY, url text, status varchar(20), arc_date datetime, arc_location text, encoding varchar(10));
+INSERT INTO wp_owark (url, status, arc_date, arc_location, encoding) VALUES
+('http://example.org/wiki/Web_2.0', '0', '2011-01-19 20:55:01', 'example.org/wiki/Web_2.0/2011-01-19T20:55:01', 'ISO-8859-1'),
+('http://www.xml.test/', '8', '2011-01-20 10:00:00', 'www.xml.test//2011-01-20T10:00:00', NULL),
+('http://example.org/doc.pdf', '0', '2012-01-01 00:00:00', 'example.org/doc.pdf/2012-01-01T00:00:00', NULL),
+('http://gone.test/x', '4', '2012-01-02 00:00:00', 'gone.test/x/2012-01-02T00:00:00', NULL)"
+wp post create --post_status=publish --post_title=Old --post_content='<a href="http://example.org/wiki/Web_2.0">a</a> <a href="http://www.xml.test/">b</a>' >/dev/null
+wp owark import list >"$tmp/manifest.jsonl"
+"$here/convert.sh" "$tmp/manifest.jsonl" "$tmp/archives" "$tmp/out" --dry-run
+"$here/convert.sh" "$tmp/manifest.jsonl" "$tmp/archives" "$tmp/out"
+"$here/convert.sh" "$tmp/manifest.jsonl" "$tmp/archives" "$tmp/out"
+wp owark import run /data/out --dry-run
+wp owark import run /data/out
+wp owark import run /data/out
+wp eval-file /import/test.php

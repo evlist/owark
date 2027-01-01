@@ -18,6 +18,8 @@
 	<!-- The copies are written whole, then renamed, also from WP-Cron. -->
 	<rule ref="WordPress.WP.AlternativeFunctions">
 		<exclude-pattern>*/class-owark-storage.php</exclude-pattern>
+		<!-- The import reads the local files its command is given. -->
+		<exclude-pattern>*/class-owark-import-cli.php</exclude-pattern>
 	</rule>
 	<!-- The viewer sends the HTML of a third party as it is: its headers are what hold it. -->
 	<rule ref="WordPress.Security.EscapeOutput.OutputNotEscaped">
