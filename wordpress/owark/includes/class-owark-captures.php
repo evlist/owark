@@ -30,6 +30,14 @@ class Owark_Captures {
 	const CERT_VALIDATED  = 3;
 
 	/**
+	 * What an administrator said of a copy: nothing; that readers must not have
+	 * it; that it is not faithful, though still offered.
+	 */
+	const UNJUDGED   = 0;
+	const UNUSABLE   = 1;
+	const UNFAITHFUL = 2;
+
+	/**
 	 * Failures in a row, days apart, after which a page which is gone is broken.
 	 */
 	const GONE_ATTEMPTS = 4;
@@ -189,8 +197,26 @@ class Owark_Captures {
 	}
 
 	/**
-	 * Erases one copy. The attempt stays in the history, and what showed it can be
-	 * captured again.
+	 * Says what a copy is worth.
+	 *
+	 * @param int $id      Capture.
+	 * @param int $quality UNJUDGED, UNUSABLE or UNFAITHFUL.
+	 * @return bool False without such a copy.
+	 */
+	public static function judge( $id, $quality ) {
+		global $wpdb;
+		$capture = self::get( (int) $id );
+		if ( ! $capture || '' === $capture->file || ! in_array( $quality, array( self::UNJUDGED, self::UNUSABLE, self::UNFAITHFUL ), true ) ) {
+			return false;
+		}
+		$wpdb->update( self::table(), array( 'quality' => $quality ), array( 'id' => $capture->id ) );
+		Owark_Checks::purge( $capture->link_id );
+		return true;
+	}
+
+	/**
+	 * Erases one copy. The attempt stays in the history. What showed it takes
+	 * another copy of the link, else can be captured again.
 	 *
 	 * @param int $id Capture.
 	 * @return bool False without such a copy.
@@ -211,7 +237,12 @@ class Owark_Captures {
 			),
 			array( 'id' => $capture->id )
 		);
-		$wpdb->update( Owark_Queue::targets_table(), array( 'state' => 'failed' ), array( 'capture_id' => $capture->id ) );
+		$other = self::copy_of( $capture->link_id );
+		$wpdb->update(
+			Owark_Queue::targets_table(),
+			$other ? array( 'capture_id' => $other ) : array( 'state' => 'failed' ),
+			array( 'capture_id' => $capture->id )
+		);
 		Owark_Checks::purge( $capture->link_id );
 		return true;
 	}
@@ -310,13 +341,14 @@ class Owark_Captures {
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
 				'SELECT c.id FROM %i c LEFT JOIN %i t ON t.capture_id = c.id AND t.link_id = c.link_id AND t.post_id = %d
-					WHERE c.link_id = %d AND c.file <> %s AND c.certificate <> %d ORDER BY t.post_id IS NULL, c.post_id <> %d, c.id DESC LIMIT 1',
+					WHERE c.link_id = %d AND c.file <> %s AND c.certificate <> %d AND c.quality <> %d ORDER BY t.post_id IS NULL, c.post_id <> %d, c.id DESC LIMIT 1',
 				self::table(),
 				Owark_Queue::targets_table(),
 				$post_id,
 				$link_id,
 				'',
 				self::CERT_DOUBTFUL,
+				self::UNUSABLE,
 				$post_id
 			)
 		);
@@ -387,7 +419,7 @@ class Owark_Captures {
 	 */
 	public static function copy_of( $link_id ) {
 		global $wpdb;
-		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM %i WHERE link_id = %d AND file <> %s', self::table(), $link_id, '' ) );
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE link_id = %d AND file <> %s ORDER BY quality = %d, id DESC LIMIT 1', self::table(), $link_id, '', self::UNUSABLE ) );
 	}
 
 	/**

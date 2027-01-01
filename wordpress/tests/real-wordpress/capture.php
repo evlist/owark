@@ -301,6 +301,25 @@ foreach ( array( $post, $other, $old[0], $old[1] ) as $id ) {
 }
 $check( 'what was copied stays, the rest is forgotten', array( 'http://web/document.pdf', 'http://web/moved-home', 'http://web/page', 'http://web/page?old' ), $wpdb->get_col( "SELECT url FROM {$wpdb->prefix}owark_links WHERE url LIKE 'http://web/%' ORDER BY url" ) );
 $check( 'with the articles it was made for', 4, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}owark_targets WHERE state = 'archived' AND post_id IN ($post,$other,{$old[0]},{$old[1]})" ) - 2 );
+// Judging the copies, stopping the captures.
+$row  = $wpdb->get_row( "SELECT t.link_id, t.post_id, t.capture_id FROM {$wpdb->prefix}owark_targets t JOIN {$wpdb->prefix}owark_captures c ON c.id = t.capture_id WHERE c.file <> '' LIMIT 1" );
+$line = "{$row->link_id}:{$row->post_id}";
+$seen = fn() => Owark_Captures::shown_copy( $row->link_id, $row->post_id );
+$shown_at_first = $seen();
+$found          = fn( $which ) => in_array( (int) $row->link_id, array_map( fn( $r ) => (int) $r->link_id, Owark_Listing::rows( array( 'check' => $which ), '', false, 100, 0 ) ), true );
+$check( 'a copy declared unusable is no longer the one shown', array( 1, true, true ), array( Owark_Tools::apply( 'unusable', array( $line ) ), $seen() !== (int) $row->capture_id, $found( 'unusable' ) ) );
+$check( 'and is given back', array( 1, $shown_at_first, false ), array( Owark_Tools::apply( 'usable', array( $line ) ), $seen(), $found( 'unusable' ) ) );
+Owark_Checks::withhold( $row->link_id, true );
+$check( 'also when all were withheld from the menu', array( 1, '0' ), array( Owark_Tools::apply( 'usable', array( $line ) ), Owark_Checks::get( $row->link_id )->no_copy ) );
+$check( 'one not faithful is still shown, and found', array( 1, $shown_at_first, true ), array( Owark_Tools::apply( 'unfaithful', array( $line ) ), $seen(), $found( 'unfaithful' ) ) );
+$check( 'a link no longer archived is not asked again', array( 1, false, true ), array( Owark_Tools::apply( 'stop', array( $line ) ), Owark_Queue::capture_again( $row->link_id, $row->post_id ), $found( 'stopped' ) ) );
+$wpdb->update( $wpdb->prefix . 'owark_targets', array( 'state' => 'pending', 'next_try' => null ), array( 'link_id' => $row->link_id ) );
+$due = fn() => in_array( (int) $row->link_id, array_map( fn( $r ) => (int) $r->link_id, Owark_Queue::due( 1000 ) ), true );
+$check( 'nor taken by the runs, until resumed', array( false, 1, true ), array( $due(), Owark_Tools::apply( 'resume', array( $line ) ), $due() ) );
+$wpdb->update( $wpdb->prefix . 'owark_targets', array( 'state' => 'archived' ), array( 'link_id' => $row->link_id ) );
+$files = Owark_Storage::root() . '/' . Owark_Captures::get( $row->capture_id )->file . '.meta.owark';
+$check( 'a copy is erased from its line, once', array( 1, false, 0 ), array( Owark_Tools::apply( 'erase', array( $line ) ), is_file( $files ), Owark_Tools::apply( 'erase', array( 'x', '999999:1' ) ) ) );
+
 // The queue: its order, and the two actions on a line.
 $first  = wp_insert_post( array( 'post_title' => 'q', 'post_status' => 'publish', 'post_content' => '<a href="http://web/page?q1">1</a><a href="http://web/page?q2">2</a>' ) );
 $queued = fn() => array_column( array_map( 'get_object_vars', Owark_Queue_Page::next() ), 'url' );

@@ -99,7 +99,14 @@ class Owark_List_Table extends WP_List_Table {
 	 * @return array
 	 */
 	protected function get_bulk_actions() {
-		return array( 'again' => __( 'Capture again', 'owark' ) );
+		return array(
+			'again'    => __( 'Capture again', 'owark' ),
+			'unusable' => __( 'Declare the copy unusable', 'owark' ),
+			'usable'   => __( 'Show the copy again', 'owark' ),
+			'erase'    => __( 'Erase the copy', 'owark' ),
+			'stop'     => __( 'Stop archiving', 'owark' ),
+			'resume'   => __( 'Archive again', 'owark' ),
+		);
 	}
 
 	/**
@@ -162,6 +169,9 @@ class Owark_List_Table extends WP_List_Table {
 			'banner'     => __( 'Cookie banner left', 'owark' ),
 			'doubtful'   => __( 'Doubtful copy', 'owark' ),
 			'unverified' => __( 'Certificate not verified', 'owark' ),
+			'unusable'   => __( 'Copy declared unusable', 'owark' ),
+			'unfaithful' => __( 'Copy not faithful', 'owark' ),
+			'stopped'    => __( 'No longer archived', 'owark' ),
 		);
 		foreach ( Owark_Listing::codes() as $code ) {
 			/* translators: %s: code of a refusal. */
@@ -235,9 +245,21 @@ class Owark_List_Table extends WP_List_Table {
 		}
 		if ( $item->file && Owark_Captures::CERT_DOUBTFUL === (int) $item->certificate ) {
 			$actions['validate'] = '<a href="' . esc_url( Owark_Tools::certificate_address( $item->capture_id, 'validate' ) ) . '">' . esc_html__( 'Validate', 'owark' ) . '</a>';
-			$actions['delete']   = '<a href="' . esc_url( Owark_Tools::certificate_address( $item->capture_id, 'erase' ) ) . '">' . esc_html__( 'Erase this copy', 'owark' ) . '</a>';
 		}
-		if ( ( $item->capture_id || Owark_Queue::STATE_REMOVED === $item->state ) && Owark_Queue::ASKED !== $item->next_try ) {
+		$line = static fn( $what, $label, $css = '' ) => '<a class="' . esc_attr( $css ) . '" href="' . esc_url( Owark_Tools::line_address( $what, $item->link_id, $item->post_id ) ) . '">' . esc_html( $label ) . '</a>';
+		if ( $item->file ) {
+			if ( $item->no_copy || Owark_Captures::UNUSABLE === (int) $item->quality ) {
+				$actions['usable'] = $line( 'usable', __( 'Show the copy again', 'owark' ) );
+			} else {
+				$actions['unusable'] = $line( 'unusable', __( 'Declare the copy unusable', 'owark' ) );
+				$actions['faithful'] = Owark_Captures::UNFAITHFUL === (int) $item->quality
+					? $line( 'usable', __( 'Faithful after all', 'owark' ) )
+					: $line( 'unfaithful', __( 'Not faithful', 'owark' ) );
+			}
+			$actions['delete'] = $line( 'erase', __( 'Erase the copy', 'owark' ), 'owark-erase' );
+		}
+		$actions['stop'] = $item->no_archive ? $line( 'resume', __( 'Archive again', 'owark' ) ) : $line( 'stop', __( 'Stop archiving', 'owark' ) );
+		if ( ( $item->capture_id || Owark_Queue::STATE_REMOVED === $item->state ) && Owark_Queue::ASKED !== $item->next_try && ! $item->no_archive ) {
 			$again            = wp_nonce_url(
 				add_query_arg(
 					array(
@@ -314,6 +336,14 @@ class Owark_List_Table extends WP_List_Table {
 			echo '<br><strong>' . esc_html__( 'Doubtful copy: certificate for another name', 'owark' ) . '</strong>';
 		} elseif ( Owark_Captures::CERT_VERIFIED !== (int) $item->certificate ) {
 			echo '<br><em>' . esc_html__( 'Certificate not verified', 'owark' ) . '</em>';
+		}
+		if ( $item->file && ( $item->no_copy || Owark_Captures::UNUSABLE === (int) $item->quality ) ) {
+			echo '<br><strong>' . esc_html( $item->no_copy ? __( 'All copies declared unusable', 'owark' ) : __( 'Copy declared unusable', 'owark' ) ) . '</strong>';
+		} elseif ( $item->file && Owark_Captures::UNFAITHFUL === (int) $item->quality ) {
+			echo '<br><em>' . esc_html__( 'Copy not faithful', 'owark' ) . '</em>';
+		}
+		if ( $item->no_archive ) {
+			echo '<br><em>' . esc_html__( 'No longer archived', 'owark' ) . '</em>';
 		}
 		if ( 2 === (int) $item->banner ) {
 			echo '<br><em>' . esc_html__( 'Cookie banner left', 'owark' ) . '</em>';

@@ -57,7 +57,7 @@ class Owark_Viewer {
 		if ( current_user_can( 'manage_options' ) ) {
 			return $capture;
 		}
-		if ( ! Owark_Settings::get()['display'] || Owark_Captures::CERT_DOUBTFUL === (int) $capture->certificate ) {
+		if ( ! Owark_Settings::get()['display'] || Owark_Captures::CERT_DOUBTFUL === (int) $capture->certificate || Owark_Captures::UNUSABLE === (int) $capture->quality ) {
 			return null;
 		}
 		$link = Owark_Checks::get( $capture->link_id );
@@ -82,6 +82,9 @@ class Owark_Viewer {
 			$notice .= ' <strong>' . esc_html__( 'Doubtful: the certificate was for another name. Readers do not see this copy.', 'owark' ) . '</strong>';
 		} elseif ( Owark_Captures::CERT_VERIFIED !== (int) $capture->certificate ) {
 			$notice .= ' <strong>' . esc_html__( 'The certificate of the site could not be verified.', 'owark' ) . '</strong>';
+		}
+		if ( Owark_Captures::UNUSABLE === (int) $capture->quality ) {
+			$notice .= ' <strong>' . esc_html__( 'Declared unusable: readers do not see this copy.', 'owark' ) . '</strong>';
 		}
 		// At the end, where the parser puts it in the body whatever the page.
 		return $html . '<div style="all:initial;display:block;position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:8px 12px;background:#222;color:#fff;font:14px sans-serif;overflow-wrap:anywhere">' . $notice . '</div>';

@@ -5,8 +5,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 015: judging the copies, managing the links
 
-State: the link checker part coded on 2027-01-01, tests pass; not tried on a
-server. The Archives part is not coded.
+State: coded on 2027-01-01, tests pass; not tried on a server. "Not faithful" is
+recorded, but offers nothing from the Web Archive until slice 028.
 
 Depends on: 011 (unusable copies), 014 (the Archives page), 022 (the link checker),
 029 (erasing one copy).
@@ -16,39 +16,32 @@ and **of a link** (the address is no longer good). Each is made where it is seen
 
 ## From the Archives page
 
-That is where a bad copy shows, by its image.
+That is where a bad copy shows, by its image. On a line, and as grouped actions:
 
-- **Decided:** "Declare the copy unusable" there too, and "Show the copy again".
-- **Proposed:** on a line and as a grouped action, it judges **that copy**: readers
-  no longer have it, another copy of the link takes its place if there is one. The
-  action of the menu of a link (slice 011) goes on withholding all its copies.
-- **Proposed:** the line says "unusable", and a filter finds them.
-- **Proposed:** grouped erasing of the copies chosen, with a confirmation.
-- **Proposed:** a copy may also be said **not faithful**: still offered, and the
-  Web Archive beside it (slice 028).
+- "Declare the copy unusable" and "Show the copy again". It judges **that copy**:
+  readers no longer have it, another copy of the link takes its place if there is
+  one. The administrator still sees it, and is told. "Show the copy again" also
+  lifts what the menu of a link (slice 011) withheld, which is all its copies.
+- "Not faithful" (on a line only): still offered.
+- "Erase the copy", after a confirmation. The attempt stays in the history.
+- "Stop archiving" and "Archive again": no new capture of the link; its copies
+  stay, and it goes on being checked. For a whole site: filter, select, apply.
+  Links added later are archived: the exclusions of the settings are for those.
+
+Filters find the copies unusable, those not faithful, and the links no longer
+archived. "Capture again" works on a judged line: the new copy is not judged.
 
 ## From the link checker
 
-Today: "Mark as broken" and "Mark as OK", which judge the address.
+"Mark as broken", "Mark as OK" and "Let the checker decide" judge the address, on a
+line and as grouped actions. A domain which was sold or is gone: filter or search
+its name, select the lines, apply. No action of its own for a whole site.
 
-- **Decided:** "Mark as broken" and "Mark as OK" as grouped actions. A domain which
-  was sold or is gone: search its name, select the lines, apply.
-- **Decided:** no action of its own for a whole site.
-- **Proposed:** "Let the checker decide" grouped too.
-- **Proposed:** the number of lines a page shows can be chosen, as in the Archives
-  page: fifty today, and a grouped action takes those of one page only.
-
-**Decided:** the page is aligned with the Archives page: the image of the latest
-copy, columns which sort (site and HTTP status added), filters (site; redirected,
-sent to a home page, checker in disagreement, without copy, copy unusable, HTTP
-status), search by address or title of an article.
-
-**Open:** the state of the copy in the link checker, with its action, or a link to
-the Archives page.
-
-## Also
-
-- **Proposed:** a link, or a site, no longer archived.
+The page is aligned with the Archives page: the image of the latest copy, columns
+which sort (site and HTTP status added), filters (site; redirected, sent to a home
+page, checker in disagreement, without copy, copy unusable, HTTP status), search by
+address or title of an article, and the number of lines of a page. A grouped action
+takes those of one page only. Judging a copy is done from the Archives page.
 
 ## Checks
 

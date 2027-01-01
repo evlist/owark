@@ -19,6 +19,7 @@ class Owark_Tools {
 	const PAGE  = 'owark-captures';
 	const AGAIN = 'owark_again';
 	const CERT  = 'owark_certificate';
+	const LINE  = 'owark_line';
 
 	/**
 	 * Hooks.
@@ -27,6 +28,7 @@ class Owark_Tools {
 		add_filter( 'set_screen_option_owark_per_page', array( __CLASS__, 'keep_per_page' ), 10, 3 );
 		add_action( 'admin_post_' . self::AGAIN, array( __CLASS__, 'again' ) );
 		add_action( 'admin_post_' . self::CERT, array( __CLASS__, 'judge' ) );
+		add_action( 'admin_post_' . self::LINE, array( __CLASS__, 'act_on_line' ) );
 	}
 
 	/**
@@ -61,10 +63,10 @@ class Owark_Tools {
 	}
 
 	/**
-	 * Address which validates or erases a doubtful copy.
+	 * Address which validates a doubtful copy.
 	 *
 	 * @param int    $capture_id Capture.
-	 * @param string $what       'validate' or 'erase'.
+	 * @param string $what       'validate'.
 	 * @return string
 	 */
 	public static function certificate_address( $capture_id, $what ) {
@@ -91,12 +93,84 @@ class Owark_Tools {
 		$what = (string) filter_input( INPUT_GET, 'what' );
 		if ( 'validate' === $what ) {
 			Owark_Captures::validate( $capture_id );
-		} elseif ( 'erase' === $what ) {
-			Owark_Captures::erase( $capture_id );
 		}
 		$back = wp_get_referer();
 		wp_safe_redirect( $back ? $back : Owark_Menu::address( self::PAGE ) );
 		exit;
+	}
+
+	/**
+	 * Address of an action on one line.
+	 *
+	 * @param string $what    See apply().
+	 * @param int    $link_id Link.
+	 * @param int    $post_id Article of the line.
+	 * @return string
+	 */
+	public static function line_address( $what, $link_id, $post_id ) {
+		return wp_nonce_url(
+			add_query_arg(
+				array(
+					'action' => self::LINE,
+					'what'   => $what,
+					'line'   => (int) $link_id . ':' . (int) $post_id,
+				),
+				admin_url( 'admin-post.php' )
+			),
+			self::LINE
+		);
+	}
+
+	/**
+	 * The action of one line.
+	 */
+	public static function act_on_line() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'owark' ), 403 );
+		}
+		check_admin_referer( self::LINE );
+		$done = self::apply( (string) filter_input( INPUT_GET, 'what' ), array( (string) filter_input( INPUT_GET, 'line' ) ) );
+		$back = wp_get_referer();
+		$back = $back ? $back : Owark_Menu::address( self::PAGE );
+		wp_safe_redirect( add_query_arg( 'done', $done, remove_query_arg( array( 'asked', 'purged' ), $back ) ) );
+		exit;
+	}
+
+	/**
+	 * One action on the copies, or the links, of several lines.
+	 *
+	 * @param string $what  'unusable', 'unfaithful', 'usable', 'erase', 'stop' or 'resume'.
+	 * @param array  $lines Each "link:article".
+	 * @return int How many were changed.
+	 */
+	public static function apply( $what, array $lines ) {
+		$quality = array(
+			'usable'     => Owark_Captures::UNJUDGED,
+			'unusable'   => Owark_Captures::UNUSABLE,
+			'unfaithful' => Owark_Captures::UNFAITHFUL,
+		);
+		$done    = 0;
+		foreach ( $lines as $line ) {
+			if ( ! is_string( $line ) || ! preg_match( '/^(\d+):(\d+)$/', $line, $ids ) ) {
+				continue;
+			}
+			$target = Owark_Queue::target( (int) $ids[1], (int) $ids[2] );
+			if ( ! $target ) {
+				continue;
+			}
+			if ( 'stop' === $what || 'resume' === $what ) {
+				$done += (int) Owark_Queue::stop( $target->link_id, 'stop' === $what );
+			} elseif ( 'erase' === $what ) {
+				$done += (int) Owark_Captures::erase( $target->capture_id );
+			} elseif ( isset( $quality[ $what ] ) && Owark_Captures::judge( $target->capture_id, $quality[ $what ] ) ) {
+				// Shown again: also when all the copies of the link were withheld.
+				if ( 'usable' === $what && Owark_Checks::get( $target->link_id )->no_copy ) {
+					Owark_Checks::withhold( $target->link_id, false );
+				}
+				++$done;
+			}
+		}
+		return $done;
 	}
 
 	/**
@@ -118,11 +192,15 @@ class Owark_Tools {
 		if ( ! filter_input( INPUT_GET, '_wpnonce' ) ) {
 			return;
 		}
-		$back = remove_query_arg( array( '_wpnonce', '_wp_http_referer', 'action', 'action2', 'line', 'filter_action', 'bulk_action', 'asked', 'purged' ) );
+		$back = remove_query_arg( array( '_wpnonce', '_wp_http_referer', 'action', 'action2', 'line', 'filter_action', 'bulk_action', 'asked', 'purged', 'done' ) );
 		if ( 'again' === $action && current_user_can( 'manage_options' ) ) {
 			check_admin_referer( 'bulk-owark-lines' );
 			$lines = filter_input( INPUT_GET, 'line', FILTER_DEFAULT, FILTER_REQUIRE_ARRAY );
 			$back  = add_query_arg( 'asked', self::again_all( (array) $lines ), $back );
+		} elseif ( $action && current_user_can( 'manage_options' ) ) {
+			check_admin_referer( 'bulk-owark-lines' );
+			$lines = filter_input( INPUT_GET, 'line', FILTER_DEFAULT, FILTER_REQUIRE_ARRAY );
+			$back  = add_query_arg( 'done', self::apply( (string) $action, (array) $lines ), $back );
 		}
 		// A clean address, without the fields of the form.
 		wp_safe_redirect( $back );
@@ -157,6 +235,7 @@ class Owark_Tools {
 		$table = new Owark_List_Table();
 		$table->prepare_items();
 		$asked = (int) filter_input( INPUT_GET, 'asked', FILTER_VALIDATE_INT );
+		$done  = (int) filter_input( INPUT_GET, 'done', FILTER_VALIDATE_INT );
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'owark: archives', 'owark' ); ?></h1>
@@ -165,6 +244,14 @@ class Owark_Tools {
 					<?php
 					/* translators: %d: pages asked. */
 					echo esc_html( sprintf( _n( '%d page will be captured again at the next run.', '%d pages will be captured again, at the next runs.', $asked, 'owark' ), $asked ) );
+					?>
+				</p></div>
+			<?php endif; ?>
+			<?php if ( $done > 0 ) : ?>
+				<div class="notice notice-success inline"><p>
+					<?php
+					/* translators: %d: lines changed. */
+					echo esc_html( sprintf( _n( '%d line changed.', '%d lines changed.', $done, 'owark' ), $done ) );
 					?>
 				</p></div>
 			<?php endif; ?>
@@ -179,9 +266,10 @@ class Owark_Tools {
 				.owark-lines .column-link { width: 28%; }
 				.owark-lines .column-article { width: 22%; }
 				.owark-lines .column-http, .owark-lines .column-size { width: 6%; }
+				.owark-lines .column-state { width: 11%; }
 			</style>
 			<?php $table->views(); ?>
-			<form method="get">
+			<form method="get" id="owark-archives">
 				<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE ); ?>">
 				<?php foreach ( array( 'state', 'orderby', 'order' ) as $kept ) : ?>
 					<?php if ( filter_input( INPUT_GET, $kept ) ) : ?>
@@ -195,5 +283,23 @@ class Owark_Tools {
 			</form>
 		</div>
 		<?php
+		// Erasing cannot be undone: it is asked again.
+		wp_print_inline_script_tag(
+			'( function ( question ) {
+				const form = document.getElementById( "owark-archives" );
+				form.addEventListener( "click", function ( event ) {
+					if ( event.target.closest( "a.owark-erase" ) && ! window.confirm( question ) ) {
+						event.preventDefault();
+					}
+				} );
+				form.addEventListener( "submit", function ( event ) {
+					const button = event.submitter ? event.submitter.id : "";
+					const chosen = document.getElementById( "doaction2" === button ? "bulk-action-selector-bottom" : "bulk-action-selector-top" );
+					if ( 0 === button.indexOf( "doaction" ) && chosen && "erase" === chosen.value && ! window.confirm( question ) ) {
+						event.preventDefault();
+					}
+				} );
+			} )( ' . wp_json_encode( __( 'Erase for good?', 'owark' ) ) . ' );'
+		);
 	}
 }

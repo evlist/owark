@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Owark_Queue {
 
-	const SCHEMA         = 8;
+	const SCHEMA         = 9;
 	const SCHEMA_OPTION  = 'owark_schema';
 	const STATE_PENDING  = 'pending';
 	const STATE_ARCHIVED = 'archived';
@@ -95,6 +95,7 @@ class Owark_Queue {
 				check_next datetime NULL,
 				decision varchar(10) NOT NULL DEFAULT '',
 				no_copy tinyint unsigned NOT NULL DEFAULT 0,
+				no_archive tinyint unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id),
 				UNIQUE KEY url_hash (url_hash),
 				KEY site (site),
@@ -150,6 +151,7 @@ class Owark_Queue {
 				redirected tinyint unsigned NOT NULL DEFAULT 0,
 				banner tinyint unsigned NOT NULL DEFAULT 0,
 				certificate tinyint unsigned NOT NULL DEFAULT 0,
+				quality tinyint unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id),
 				KEY link (link_id),
 				KEY outcome (outcome),
@@ -372,7 +374,7 @@ class Owark_Queue {
 		return $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT t.link_id, t.post_id, t.origin, t.attempts, t.next_try, l.url FROM %i t INNER JOIN %i l ON l.id = t.link_id
-					WHERE t.state = %s AND (t.next_try IS NULL OR t.next_try <= %s)
+					WHERE t.state = %s AND l.no_archive = 0 AND (t.next_try IS NULL OR t.next_try <= %s)
 					ORDER BY COALESCE(t.next_try = %s, 0) DESC, (t.origin = %s) DESC, t.next_try, t.created DESC, t.link_id LIMIT %d',
 				self::targets_table(),
 				self::links_table(),
@@ -405,6 +407,19 @@ class Owark_Queue {
 	}
 
 	/**
+	 * Stops, or resumes, the captures of a link. Its copies stay, and it goes on
+	 * being checked and shown.
+	 *
+	 * @param int  $link_id Link.
+	 * @param bool $stopped Whether it is no longer archived.
+	 * @return bool False when nothing changed.
+	 */
+	public static function stop( $link_id, $stopped ) {
+		global $wpdb;
+		return (bool) $wpdb->update( self::links_table(), array( 'no_archive' => (int) $stopped ), array( 'id' => (int) $link_id ) );
+	}
+
+	/**
 	 * Asks for a new copy. The articles which share the present one will share
 	 * the new one. The files already made are kept.
 	 *
@@ -415,7 +430,8 @@ class Owark_Queue {
 	public static function capture_again( $link_id, $post_id ) {
 		global $wpdb;
 		$target = self::target( $link_id, $post_id );
-		if ( ! $target ) {
+		$link   = Owark_Checks::get( $link_id );
+		if ( ! $target || ! $link || $link->no_archive ) {
 			return false;
 		}
 		$capture = (int) $target->capture_id;
@@ -473,7 +489,7 @@ class Owark_Queue {
 	 * @param int $post_id Article.
 	 * @return object|null
 	 */
-	private static function target( $link_id, $post_id ) {
+	public static function target( $link_id, $post_id ) {
 		global $wpdb;
 		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE link_id = %d AND post_id = %d', self::targets_table(), $link_id, $post_id ) );
 	}

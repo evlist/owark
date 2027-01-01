@@ -301,7 +301,7 @@ class Owark_Checks {
 				AND (%s <> %s OR l.check_url <> %s)
 				AND (%s <> %s OR (l.check_url REGEXP %s AND l.url NOT REGEXP %s))
 				AND (%s <> %s OR (l.decision = %s AND l.check_state IN (%s, %s)) OR (l.decision = %s AND l.check_state IN (%s, %s)))
-				AND (%s <> %s OR l.no_copy = 1)
+				AND (%s <> %s OR l.no_copy = 1 OR EXISTS (SELECT 1 FROM %i u WHERE u.link_id = l.id AND u.file <> %s AND u.quality = 1))
 				AND (%s <> %s OR NOT EXISTS (SELECT 1 FROM %i k WHERE k.link_id = l.id AND k.file <> %s))
 				AND (%d = 0 OR l.check_status = %d)
 				AND (%s = %s OR l.url LIKE %s OR EXISTS (
@@ -342,6 +342,8 @@ class Owark_Checks {
 			self::RETURNED,
 			$check,
 			'unusable',
+			Owark_Captures::table(),
+			'',
 			$check,
 			'nocopy',
 			Owark_Captures::table(),

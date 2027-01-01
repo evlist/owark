@@ -211,7 +211,7 @@ class Owark_Checks_Table extends WP_List_Table {
 			? '<img src="' . esc_url( $image ) . '" alt="" width="160" loading="lazy" style="display:block;max-width:100%;height:auto;border:1px solid #ccd0d4">'
 			: '<strong>' . ( Owark_Storage::is_document( $capture->file ) ? 'PDF' : esc_html__( 'Copy', 'owark' ) ) . '</strong>';
 		echo wp_kses_post( '<a href="' . esc_url( Owark_Viewer::address( $capture->id ) ) . '" target="_blank" rel="noopener">' . $shown . '</a>' );
-		if ( $item->no_copy ) {
+		if ( $item->no_copy || Owark_Captures::UNUSABLE === (int) $capture->quality ) {
 			echo '<em>' . esc_html__( 'Copy declared unusable', 'owark' ) . '</em>';
 		}
 	}
