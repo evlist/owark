@@ -5,7 +5,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Slice 029: pages whose certificate cannot be verified
 
-State: coded on 2027-01-01, tests pass; not tried on a server.
+State: coded on 2027-01-01, tests pass; tried on a server (a doubtful copy made
+and told; validating and erasing not tried there).
 
 Depends on: 003 (the service), 009 and 010 (the copies), 011 (what readers see).
 Validating one copy shares its ground with 015.
